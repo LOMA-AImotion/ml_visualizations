@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backpropagation zum Anfassen · ML Visualizations</title>
+<meta name="description" content="Interaktive Visualisierungen für Machine Learning und Deep Learning: Kettenregel, Berechnungsgraphen und ein 2-2-1-Netz zum Selbst-Durchklicken. AImotion Bavaria, TH Ingolstadt.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Backpropagation zum Anfassen">
+<meta property="og:description" content="Drei interaktive Tools, die zeigen, wie neuronale Netze wirklich lernen. Direkt im Browser, frei für Studierende und Dozierende.">
+<meta property="og:url" content="https://loma-aimotion.github.io/ml_visualizations/backprop.html">
+<meta property="og:image" content="https://loma-aimotion.github.io/ml_visualizations/landing/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#050E1C">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #050E1C; --card: #0B1A30; --card2: #0E2140; --blue: #7FB5F5; --blue-hi: #B9D6FA;
+    --orange: #EE7A3A; --orange-hi: #F59A63; --text: #F1F5F9; --muted: #B4C2D6; --muted2: #C9D4E3; --rule: #2B4A73;
+    --mono: "JetBrains Mono", Consolas, ui-monospace, monospace;
+    --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --gutter: 16px; --radius: 22px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); line-height: 1.5;
+         -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  a { color: var(--blue); }
+  a:hover { color: var(--blue-hi); }
+  :focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; border-radius: 6px; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 var(--gutter); position: relative; }
+  @media (min-width: 720px) { :root { --gutter: 32px; } }
+
+  /* corner decoration as on the slides */
+  .deco { position: absolute; border-radius: 50%; pointer-events: none; z-index: 0; }
+  .deco.tl { width: 260px; height: 260px; left: -130px; top: -130px; background: var(--blue); }
+  .deco.br { width: 200px; height: 200px; right: -100px; bottom: -100px; background: var(--orange); }
+  header.page, main, footer { position: relative; z-index: 1; }
+
+  /* top bar */
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 22px; }
+  .label { font-weight: 700; font-size: 13px; letter-spacing: 2px; text-transform: uppercase; color: #fff; }
+  .top .label { padding-left: 96px; }
+  @media (max-width: 719px) { .top .label { padding-left: 104px; font-size: 11px; letter-spacing: 1.5px; } }
+  .gh { display: inline-flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 14px; font-weight: 700;
+        text-decoration: none; color: var(--muted2); border: 2px solid var(--rule); border-radius: 999px; padding: 6px 14px; white-space: nowrap; }
+  .gh:hover { color: var(--text); border-color: var(--blue); }
+  .gh svg { width: 18px; height: 18px; fill: currentColor; }
+
+  /* hero */
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 76px; padding-bottom: 40px; align-items: center; }
+  @media (min-width: 900px) { .hero { grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr); gap: 44px; padding-top: 88px; padding-bottom: 64px; } }
+  .bar { width: 120px; height: 10px; border-radius: 6px; background: var(--orange); margin-bottom: 22px; }
+  /* "Backpropagation" is ~9 em wide incl. the pill padding: size it to the column, never wider */
+  h1 { margin: 0; font-weight: 900; font-size: clamp(30px, 8.6vw, 62px); line-height: 1.04; letter-spacing: -0.03em;
+       display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+  h1 .pill { background: var(--blue); color: var(--bg); border-radius: 14px; padding: 4px 0.3em 8px; }
+  @media (min-width: 900px) { h1 { font-size: clamp(44px, 4.9vw, 58px); } }
+  .lead { font-size: clamp(18px, 2.4vw, 22px); color: var(--muted2); max-width: 34em; margin: 24px 0 0; }
+  .ctas { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; font-size: 16px; text-decoration: none;
+         border-radius: 12px; padding: 13px 20px; border: 2px solid transparent; }
+  .btn.primary { background: var(--orange); color: var(--bg); }
+  .btn.primary:hover { background: var(--orange-hi); color: var(--bg); }
+  .btn.ghost { color: var(--blue); border-color: var(--blue); }
+  .btn.ghost:hover { color: var(--bg); background: var(--blue); }
+  .flowlegend { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 28px; font-family: var(--mono); font-weight: 700; font-size: 14px; }
+  .flowlegend .f { color: var(--blue); } .flowlegend .b { color: var(--orange); }
+
+  figure.loop { margin: 0; background: var(--card); border: 2px solid var(--blue); border-radius: var(--radius); overflow: hidden; }
+  figure.loop video, figure.loop img { display: block; width: 100%; height: auto; aspect-ratio: 720 / 518; background: var(--bg); }
+  figure.loop figcaption { padding: 14px 18px 16px; font-size: 14px; color: var(--muted); border-top: 2px solid var(--rule); }
+  figure.loop figcaption b { color: var(--text); font-weight: 600; }
+
+  /* section headings */
+  section { padding: 40px 0; }
+  .eyebrow { font-family: var(--mono); font-weight: 700; font-size: 14px; color: var(--orange); letter-spacing: 1px; }
+  h2 { margin: 8px 0 10px; font-size: clamp(30px, 5vw, 44px); line-height: 1.1; letter-spacing: -0.02em; font-weight: 800; }
+  .sub { color: var(--muted2); font-size: 18px; max-width: 40em; margin: 0 0 28px; }
+
+  /* tool cards */
+  .tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  @media (min-width: 760px) { .tools { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .tool { background: var(--card); border: 2px solid var(--blue); border-radius: var(--radius); overflow: hidden;
+          display: flex; flex-direction: column; transition: transform .15s ease, border-color .15s ease; }
+  .tool:hover { transform: translateY(-3px); border-color: var(--blue-hi); }
+  @media (prefers-reduced-motion: reduce) { .tool { transition: none; } .tool:hover { transform: none; } }
+  .tool .shot { display: block; aspect-ratio: 16 / 10; background: #fff; border-bottom: 2px solid var(--rule); overflow: hidden; }
+  .tool .shot img { width: 100%; height: 100%; object-fit: cover; object-position: top left; display: block; }
+  .tool .body { padding: 20px 22px 22px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+  .tool .num { font-family: var(--mono); font-weight: 700; color: var(--orange); font-size: 16px; }
+  .tool h3 { margin: 0; font-size: 23px; line-height: 1.2; font-weight: 700; }
+  .tool p { margin: 0; color: var(--muted2); font-size: 16px; }
+  .tool .more { margin-top: auto; padding-top: 10px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+  .tool .open { font-weight: 800; color: var(--bg); background: var(--blue); text-decoration: none; border-radius: 10px; padding: 10px 16px; }
+  .tool .open:hover { background: var(--blue-hi); color: var(--bg); }
+  .tool .side { font-size: 14px; font-weight: 600; }
+
+  /* path strip */
+  .path { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 26px; font-family: var(--mono); font-size: 14px; }
+  @media (min-width: 760px) { .path { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .path div { border-left: 4px solid var(--orange); padding: 4px 0 4px 12px; color: var(--muted); }
+  .path b { color: var(--text); font-family: var(--sans); }
+
+  /* catalogue */
+  .cats { columns: 1; column-gap: 28px; }
+  @media (min-width: 720px) { .cats { columns: 2; } }
+  @media (min-width: 1020px) { .cats { columns: 3; } }
+  .cat { break-inside: avoid; background: var(--card); border: 2px solid var(--rule); border-radius: 18px; padding: 18px 20px 14px; margin: 0 0 22px; }
+  .cat h3 { margin: 0 0 10px; font-size: 17px; font-weight: 700; }
+  .cat ul { list-style: none; margin: 0; padding: 0; }
+  .cat li { padding: 6px 0; border-top: 1px solid #16294A; font-size: 15px; }
+  .cat li:first-child { border-top: 0; }
+  .cat a { text-decoration: none; color: var(--muted2); }
+  .cat a:hover { color: var(--blue-hi); text-decoration: underline; }
+  .cat .tag { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--bg); background: var(--muted); border-radius: 5px; padding: 1px 6px; margin-left: 6px; vertical-align: 1px; }
+  .cat .new { background: var(--orange); }
+
+  footer { border-top: 2px solid var(--rule); margin-top: 24px; padding: 30px 0 120px; color: var(--muted); font-size: 15px;
+           overflow: hidden; }
+  footer .wrap { z-index: 1; }
+  footer .who { color: var(--text); font-weight: 600; font-size: 17px; }
+  footer .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 18px; }
+</style>
+</head>
+<body>
+<div class="deco tl" aria-hidden="true"></div>
+
+<header class="page">
+  <div class="wrap top">
+    <span class="label">Lehrmaterial · Deep Learning</span>
+    <a class="gh" href="https://github.com/LOMA-AImotion/ml_visualizations" aria-label="Repository auf GitHub">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      GitHub
+    </a>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <div>
+      <div class="bar" aria-hidden="true"></div>
+      <h1><span class="pill">Backpropagation</span><span>zum Anfassen</span></h1>
+      <p class="lead">Drei interaktive Tools, die zeigen, wie neuronale Netze wirklich lernen. Direkt im Browser, frei für Studierende und Dozierende.</p>
+      <div class="ctas">
+        <a class="btn primary" href="#tools">Tools öffnen ↓</a>
+        <a class="btn ghost" href="https://alexander-schiendorfer.github.io/2020/02/24/a-worked-example-of-backprop.html">Blogpost lesen</a>
+      </div>
+      <div class="flowlegend" aria-label="Farblogik"><span class="f">vorwärts: Werte →</span><span class="b">← rückwärts: Gradienten</span></div>
+    </div>
+    <figure class="loop">
+      <video id="loop" src="landing/training_loop.mp4" poster="landing/training_poster.jpg" autoplay muted loop playsinline
+             preload="metadata" aria-label="Animation: ein 2-2-1-Netz lernt über 1000 Epochen, die Klassen zu trennen"></video>
+      <figcaption><b>Ein 2-2-1-Netz lernt.</b> Die Fläche ist die Vorhersage <i>ŷ</i> über den 60 Datenpunkten. Gradientenabstieg biegt sie in 1000 Epochen so, dass sie die orangen Punkte im Keil von den blauen trennt.</figcaption>
+    </figure>
+  </div>
+
+  <section id="tools">
+    <div class="wrap">
+      <div class="eyebrow">DIE DREI TOOLS</div>
+      <h2>Klicken statt nur lesen.</h2>
+      <p class="sub">Jedes Tool zeigt einen Baustein der Backpropagation: erst die Kettenregel, dann den Berechnungsgraphen, dann ein ganzes kleines Netz.</p>
+      <div class="tools">
+        <article class="tool">
+          <a class="shot" href="chain_rule_univariate_interactive.html" tabindex="-1" aria-hidden="true"><img src="landing/chain_rule.jpg" alt="" width="960" height="600" loading="lazy"></a>
+          <div class="body">
+            <span class="num">01</span>
+            <h3>Kettenregel interaktiv</h3>
+            <p><i>o</i> = sin(<i>x</i>²) als Kette aus zwei Knoten. Zieh an <i>x</i> und sieh, wie sich die lokalen Ableitungen multiplizieren.</p>
+            <div class="more"><a class="open" href="chain_rule_univariate_interactive.html">Öffnen →</a></div>
+          </div>
+        </article>
+        <article class="tool">
+          <a class="shot" href="comp_graph_composer.html" tabindex="-1" aria-hidden="true"><img src="landing/comp_graph.jpg" alt="" width="960" height="600" loading="lazy"></a>
+          <div class="body">
+            <span class="num">02</span>
+            <h3>Graph Composer</h3>
+            <p>Formel eintippen oder Graph zusammenklicken, dann Vorwärts- und Rückwärtsdurchlauf Schritt für Schritt, mit passendem Code für PyTorch.</p>
+            <div class="more"><a class="open" href="comp_graph_composer.html">Öffnen →</a></div>
+          </div>
+        </article>
+        <article class="tool">
+          <a class="shot" href="mlp_running_example.html" tabindex="-1" aria-hidden="true"><img src="landing/running_example.jpg" alt="" width="960" height="600" loading="lazy"></a>
+          <div class="body">
+            <span class="num">03</span>
+            <h3>2-2-1-Netz im Detail</h3>
+            <p>Ein kleines Netz für Daten, die logistische Regression nicht trennen kann, in drei Sichten: Netz, Berechnungsgraph und Geometrie des Trainings.</p>
+            <div class="more">
+              <a class="open" href="mlp_running_example.html">Öffnen →</a>
+              <a class="side" href="https://colab.research.google.com/github/LOMA-AImotion/ml_visualizations/blob/main/mlp_running_example.ipynb">Notebook in Colab</a>
+            </div>
+          </div>
+        </article>
+      </div>
+      <div class="path" aria-hidden="true">
+        <div><b>Kettenregel</b><br>Ableitungen entlang einer Kette multiplizieren</div>
+        <div><b>Berechnungsgraph</b><br>dasselbe für jeden Knoten eines Graphen</div>
+        <div><b>Netz</b><br>Gradientenabstieg mit allen Gewichten zugleich</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="alle">
+    <div class="wrap">
+      <div class="eyebrow">ALLE VISUALISIERUNGEN</div>
+      <h2>Mehr zum Ausprobieren</h2>
+      <p class="sub">Die ganze Sammlung aus der Vorlesung, von Wahrscheinlichkeit bis Deep Learning. Die meisten Seiten sind auf Englisch.</p>
+      <div class="cats">
+        <div class="cat"><h3>📐 Mathematische Grundlagen</h3><ul>
+          <li><a href="convexity_interactive.html">Convexity Explorer</a></li>
+          <li><a href="chain_rule_univariate_interactive.html">Univariate Chain Rule</a></li>
+          <li><a href="chain_rule_interactive.html">Chain Rule Explorer</a></li>
+        </ul></div>
+        <div class="cat"><h3>🧠 Neuronale Netze</h3><ul>
+          <li><a href="comp_graph_composer.html">Computational Graph Composer</a></li>
+          <li><a href="mlp_running_example.html">MLP Running Example</a><span class="tag new">NEU</span></li>
+          <li><a href="backprop_nudge_interactive.html">Backprop: Parameter anstupsen</a><span class="tag new">NEU</span></li>
+          <li><a href="mlp_2d_interactive.html">MLP Hidden Layer 2D</a></li>
+          <li><a href="nn_1d_adaptivity_interactive.html">One-Hidden-Layer Network 1D</a></li>
+          <li><a href="shallow_neural_network.html">Shallow Neural Network</a></li>
+          <li><a href="shallow_neural_network_grad_descent.html">Shallow Neural Network with Gradient Descent</a></li>
+        </ul></div>
+        <div class="cat"><h3>📉 Grundlagen des Maschinellen Lernens</h3><ul>
+          <li><a href="linreg_loss_interactive.html">Squared Error Explorer</a></li>
+          <li><a href="linreg_gradient_interactive.html">Gradient Descent Explorer</a></li>
+          <li><a href="logreg_2d_interactive.html">Logistic Regression 2D Explorer</a></li>
+          <li><a href="logreg_likelihood_interactive.html">Squared Error vs Likelihood</a></li>
+          <li><a href="likelihood_3d_interactive.html">Likelihood Explorer 3D</a></li>
+          <li><a href="log_reg2d.html">Logistic Regression 2D</a></li>
+          <li><a href="log_reg_bokeh.html">Logistic Regression (Bokeh)</a></li>
+          <li><a href="log_reg_bokeh_gradient.html">Logistic Regression with Gradient</a></li>
+          <li><a href="log_reg_video.html">Logistic Regression Video</a></li>
+        </ul></div>
+        <div class="cat"><h3>📊 Wahrscheinlichkeitstheorie</h3><ul>
+          <li><a href="bernoulli-plotly.html">Bernoulli Distribution</a></li>
+          <li><a href="bernoulli-bar.html">Bernoulli Distribution (Bar Chart)</a></li>
+          <li><a href="bernoulli-llhood_plotly.html">Bernoulli Likelihood</a></li>
+          <li><a href="bayesian-bernoulli.html">Bayesian Bernoulli</a></li>
+          <li><a href="binomial-dist.html">Binomial Distribution</a></li>
+          <li><a href="discrete-uniform.html">Discrete Uniform Distribution</a></li>
+          <li><a href="continuous-uniform.html">Continuous Uniform Distribution</a></li>
+          <li><a href="parametric-dist-plotly.html">Parametric Distributions</a></li>
+          <li><a href="entropy_interactive.html">Entropy and Cross-Entropy</a></li>
+        </ul></div>
+        <div class="cat"><h3>📈 Statistik</h3><ul>
+          <li><a href="sampling-plotly.html">Sampling Distribution</a></li>
+          <li><a href="sampling-plotly_CI.html">Sampling with Confidence Intervals</a></li>
+          <li><a href="sampling-plotly_unknown_variance.html">Sampling (Unknown Variance)</a></li>
+          <li><a href="central_limit_theorem.html">Central Limit Theorem</a></li>
+        </ul></div>
+        <div class="cat"><h3>🤖 Deep Learning</h3><ul>
+          <li><a href="dl/dot_product_viz.html">Dot Product Visualization</a></li>
+          <li><a href="dl/word2vec_visualization.html">Word2Vec Visualization</a></li>
+          <li><a href="dl/blueking.html">Blueking</a></li>
+        </ul></div>
+        <div class="cat"><h3>🎮 Reinforcement Learning &amp; mehr</h3><ul>
+          <li><a href="rl/bellman.pdf">Bellman Equations</a><span class="tag">PDF</span></li>
+          <li><a href="rl/policy_gradient.pdf">Policy Gradient Theorem</a><span class="tag">PDF</span></li>
+          <li><a href="convolution_demo.xlsx">Convolution Demo</a><span class="tag">Excel</span></li>
+        </ul></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap row">
+    <div>
+      <div class="who">Prof. Dr. Alexander Schiendorfer</div>
+      <div>AImotion Bavaria · Technische Hochschule Ingolstadt</div>
+      <div style="margin-top:8px">Gefördert durch die <a href="https://www.hightechagenda.de/">Hightech Agenda Bayern</a>.</div>
+    </div>
+    <div>
+      <a href="https://github.com/LOMA-AImotion/ml_visualizations">GitHub: LOMA-AImotion/ml_visualizations</a><br>
+      <a href="https://alexander-schiendorfer.github.io/2020/02/24/a-worked-example-of-backprop.html">Blogpost: A worked example of backprop</a>
+    </div>
+  </div>
+  <div class="deco br" aria-hidden="true"></div>
+</footer>
+
+<script>
+  // respect reduced motion: no autoplaying loop, show controls instead
+  try {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const v = document.getElementById("loop");
+      v.removeAttribute("autoplay"); v.pause(); v.controls = true;
+    }
+  } catch (e) {}
+</script>
+</body>
+</html>
