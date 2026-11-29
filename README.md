@@ -53,6 +53,7 @@ Linear and logistic regression, their loss functions and training:
 
 Interactive demonstrations of neural network training and optimization:
 
+- [Computational Graph Composer](https://loma-aimotion.github.io/ml_visualizations/comp_graph_composer.html) - Automatic differentiation by hand: type a formula or build a computational graph from nodes, then step through the forward and backward pass on the tape, with matching code for the blog post's Tape classes and for plain PyTorch
 - [Shallow Neural Network](https://loma-aimotion.github.io/ml_visualizations/shallow_neural_network.html) - Basic neural network architecture visualization
 - [Shallow Neural Network with Gradient Descent](https://loma-aimotion.github.io/ml_visualizations/shallow_neural_network_grad_descent.html) - Training visualization with gradient descent
 - [MLP Hidden Layer 2D](https://loma-aimotion.github.io/ml_visualizations/mlp_2d_interactive.html) - Multi-layer perceptron as stacked logistic regressions: every hidden neuron is one logistic regression, and the output neuron combines them into a non-linear decision boundary

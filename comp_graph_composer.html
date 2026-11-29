@@ -1,0 +1,1469 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Computational Graph Composer</title>
+<style>
+  :root {
+    --ink: #111;
+    --muted: #777;
+    --val: #00A04A;      /* values: green (as on the slides) */
+    --grad: #D32F2F;     /* gradients: red */
+    --param: #1F6FB5;    /* parameters: blue boxes (as w on the slides) */
+    --data: #D9D9D9;     /* data: grey boxes (as x on the slides) */
+    --op: #E6E6E6;
+    --name: #2E9CC0;
+    --sel: #F57C00;
+    --hl: #FFF4E5;
+    --panel: #f6f6f6;
+    --code: #1e1e1e;
+    --math: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Times New Roman", serif;
+    --mono: Consolas, "Cascadia Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1500px; margin: 0 auto; padding: 14px 16px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  h2 { font-size: 1rem; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 10px; font-size: 0.95rem; }
+  .cv { color: var(--val); } .cr { color: var(--grad); }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+
+  .topbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  select, input[type=number], input[type=text] { font: inherit; padding: 4px 6px; border: 1px solid #bbb; border-radius: 5px; background: #fff; }
+  button { font: inherit; padding: 5px 11px; border-radius: 6px; border: 1px solid #bbb; background: #fff; cursor: pointer; }
+  button:hover { background: #eee; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button.fwd { border-color: var(--val); background: #E8F6EE; font-weight: 600; }
+  button.bwd { border-color: var(--grad); background: #FDECEC; font-weight: 600; }
+  button.small { padding: 2px 8px; font-size: 0.85rem; }
+  label.check { display: inline-flex; gap: 5px; align-items: center; font-size: 0.92rem; }
+
+  .palette { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .palette .lbl { color: var(--muted); font-size: 0.85rem; margin-right: 2px; }
+  .palette .pi { cursor: grab; user-select: none; touch-action: none; padding: 3px 9px; border: 1px solid #bbb; border-radius: 14px;
+                 background: #fff; font-size: 0.9rem; }
+  .palette .pi:hover { background: #eee; }
+  .palette .pi.in { background: var(--data); }
+  .palette .pi.pa { background: var(--param); color: #fff; border-color: var(--param); }
+  .palette .pi .c { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); margin-left: 4px; }
+  .palette .pi.pa .c { color: #d7e6f5; }
+
+  .canvas-wrap { position: relative; border: 1px solid #ddd; border-radius: 8px; background: #fff; }
+  svg#cv { width: 100%; height: 560px; display: block; touch-action: none; user-select: none; }
+  svg#cv text { font-family: var(--math); }
+  svg#cv .lab { paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
+  svg#cv .node { cursor: move; }
+  svg#cv .port-out { cursor: crosshair; }
+  svg#cv .edge-hit { cursor: pointer; }
+  .canvas-tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 6px; }
+  .canvas-hint { position: absolute; bottom: 6px; left: 10px; font-size: 0.8rem; color: var(--muted); pointer-events: none; }
+
+  .runbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+  .runbar .sep { width: 1px; height: 24px; background: #ccc; margin: 0 2px; }
+  .msg { min-height: 2.6em; margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: var(--hl); font-size: 0.95rem; line-height: 1.4; }
+  .msg .m { font-family: var(--math); font-size: 1.05rem; }
+  .msg.err { background: #FDECEC; color: #8a1c1c; }
+  .gd { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; font-size: 0.92rem; }
+  .gd[hidden] { display: none; }
+  .gd .hist { font-family: var(--mono); font-size: 0.85rem; color: #333; }
+
+  textarea#formula { width: 100%; min-height: 120px; font-family: var(--mono); font-size: 0.95rem; padding: 6px 8px;
+                     border: 1px solid #bbb; border-radius: 6px; resize: vertical; }
+  .ferr { color: #8a1c1c; font-size: 0.88rem; min-height: 1.2em; margin-top: 4px; }
+  .help { color: var(--muted); font-size: 0.82rem; margin-top: 4px; line-height: 1.4; }
+  .help code { font-family: var(--mono); background: #eaeaea; padding: 0 3px; border-radius: 3px; color: #333; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+  table.inputs { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 0.92rem; }
+  table.inputs th, table.inputs td { padding: 3px 6px; border-bottom: 1px solid #e3e3e3; text-align: left; }
+  table.inputs th { font-weight: 600; font-size: 0.85rem; color: #444; }
+  table.inputs td.nm { font-family: var(--math); font-style: italic; font-size: 1.05rem; }
+  table.inputs input[type=number] { width: 6.5em; padding: 2px 4px; }
+  table.inputs td.g { color: var(--grad); font-weight: 600; text-align: right; }
+  .role { font-size: 0.78rem; padding: 1px 7px; border-radius: 10px; cursor: pointer; border: 1px solid #aaa; background: var(--data); }
+  .role.param { background: var(--param); color: #fff; border-color: var(--param); }
+
+  .insp { font-size: 0.92rem; }
+  .insp .row { margin-top: 4px; }
+  .insp input[type=text], .insp input[type=number] { width: 8em; }
+
+  .codebox { background: var(--code); color: #ddd; border-radius: 8px; padding: 8px 0; overflow: auto; max-height: 520px; }
+  .codebox pre { margin: 0; font-family: var(--mono); font-size: 0.86rem; line-height: 1.45; }
+  .codebox .ln { padding: 0 12px; white-space: pre; }
+  .codebox .ln.cur { background: #4a3a10; }
+  .codebox .ln.dim { color: #8a8a8a; }
+  .codebox .kw { color: #569CD6; } .codebox .cls { color: #4EC9B0; } .codebox .num { color: #B5CEA8; }
+  .codebox .com { color: #6A9955; } .codebox .str { color: #CE9178; }
+  .tabs { display: inline-flex; border: 1px solid #bbb; border-radius: 7px; overflow: hidden; }
+  .tabs button { border: 0; border-radius: 0; padding: 4px 12px; font-weight: 600; background: #fff; }
+  .tabs button + button { border-left: 1px solid #bbb; }
+  .tabs button.on { background: var(--code); color: #fff; }
+  label.check[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Computational graph composer</h1>
+  <p class="sub">Type a formula or drag nodes onto the canvas and connect them. Run the <span class="cv">forward pass</span>
+    (values, left to right) and the <span class="cr">backward pass</span> (gradients, right to left) on the tape, step by step.
+    The code on the right uses the <code>Tape</code> / <code>ConstantNode</code> / <code>Multiply</code> classes from the blog post;
+    the PyTorch tab shows the same graph in plain PyTorch.</p>
+
+  <div class="topbar">
+    <label>Example
+      <select id="preset"></select>
+    </label>
+  </div>
+
+  <div class="layout">
+    <div>
+      <div class="palette" id="palette">
+        <span class="lbl">Drag onto the canvas:</span>
+        <span class="pi in" data-type="input">x <span class="c">data</span></span>
+        <span class="pi pa" data-type="param">w <span class="c">parameter</span></span>
+        <span class="pi" data-type="const">5 <span class="c">ConstantNode</span></span>
+        <span class="pi" data-type="add">+ <span class="c">Add</span></span>
+        <span class="pi" data-type="mul">× <span class="c">Multiply</span></span>
+        <span class="pi" data-type="square">^2 <span class="c">Square</span></span>
+        <span class="pi" data-type="pow">^k <span class="c">Power</span></span>
+        <span class="pi" data-type="neg">− <span class="c">Invert</span></span>
+        <span class="pi" data-type="sigmoid">σ <span class="c">Sigmoid</span></span>
+        <span class="pi" data-type="exp">exp <span class="c">Exp</span></span>
+        <span class="pi" data-type="log">log <span class="c">Log</span></span>
+        <span class="pi" data-type="sin">sin <span class="c">Sin</span></span>
+        <span class="pi" data-type="tanh">tanh <span class="c">Tanh</span></span>
+        <span class="pi" data-type="relu">ReLU <span class="c">ReLU</span></span>
+      </div>
+      <div class="canvas-wrap">
+        <svg id="cv" aria-label="Computational graph"></svg>
+        <div class="canvas-tools">
+          <button class="small" id="bLayout" title="Arrange the nodes automatically">Auto layout</button>
+          <button class="small" id="bFit" title="Fit the graph into the view">Fit</button>
+        </div>
+        <div class="canvas-hint">Drag a node to move it · drag from its small output port ○ onto another node to connect ·
+          click a node or edge and press Delete to remove it</div>
+      </div>
+
+      <div class="runbar">
+        <button id="bFwd" class="fwd">▶ Forward pass</button>
+        <button id="bBwd" class="bwd">◀ Backward pass</button>
+        <span class="sep"></span>
+        <button id="bPrev" title="One step back">⏮ Step</button>
+        <button id="bNext" title="One step on the tape">Step ⏭</button>
+        <button id="bAll">Show all</button>
+        <button id="bReset">Reset</button>
+        <span class="sep"></span>
+        <label class="check">speed <input id="speed" type="range" min="80" max="1200" step="20" value="520" style="width:90px;direction:rtl"></label>
+        <label class="check"><input id="cVal" type="checkbox" checked> values</label>
+        <label class="check"><input id="cGrad" type="checkbox" checked> gradients</label>
+      </div>
+      <div class="msg" id="msg"></div>
+      <div class="gd" id="gd" hidden>
+        <b>Gradient descent</b> on the <span style="background:var(--param);color:#fff;padding:0 6px;border-radius:8px">parameters</span>:
+        <label>η <input id="eta" type="number" value="0.1" step="0.05" min="0" style="width:5em"></label>
+        <button id="bStepGD">w ← w − η ∂L/∂w</button>
+        <span class="hist" id="hist"></span>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h2>Formula</h2>
+        <textarea id="formula" spellcheck="false"></textarea>
+        <div class="row" style="margin-top:6px">
+          <button id="bBuild" class="fwd">Build graph</button>
+          <span class="help" id="fsrc" style="margin:0"></span>
+        </div>
+        <div class="ferr" id="ferr"></div>
+        <div class="help">One assignment per line (<code>h = x * w</code>); the last line is the output. Operators <code>+ - * /</code>,
+          <code>x^2</code> → Square, <code>h^4</code> → Power, unary <code>-x</code> → Invert;
+          functions <code>sigmoid exp log sin tanh relu</code>. A name used twice is one node with two outgoing edges.</div>
+      </div>
+
+      <div class="card insp" id="insp" hidden></div>
+
+      <div class="card">
+        <h2>Inputs <span style="font-weight:normal;color:var(--muted);font-size:0.85rem">(click the role to switch data ↔ parameter)</span></h2>
+        <table class="inputs"><thead><tr><th>name</th><th>value</th><th>role</th><th style="text-align:right" id="gHead">gradient</th></tr></thead>
+          <tbody id="inRows"></tbody></table>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <span class="tabs" id="codeTabs">
+            <button data-tab="tape" class="on" title="The Tape / CompNode framework from the blog post">Tape framework</button>
+            <button data-tab="torch" title="The same graph in plain PyTorch">PyTorch</button>
+          </span>
+          <span class="row">
+            <label class="check" id="lFull"><input id="cFull" type="checkbox"> include the node classes</label>
+            <button class="small" id="bCopy">Copy</button>
+          </span>
+        </div>
+        <div class="codebox" style="margin-top:6px"><pre id="code"></pre></div>
+      </div>
+    </div>
+  </div>
+  <pre id="dbg" hidden></pre>
+  <pre id="dbgT" hidden></pre>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const svg = $("cv");
+  const css = getComputedStyle(document.documentElement);
+  const col = v => css.getPropertyValue(v).trim();
+  const C = { val: col("--val"), grad: col("--grad"), param: col("--param"), data: col("--data"), op: col("--op"),
+              name: col("--name"), sel: col("--sel"), muted: col("--muted") };
+
+  // ======================================================================== primitives
+  // f(xs, p): forward, d(xs, out, i, p): local derivative w.r.t. input i, dn(names, i, p): its formula
+  const OPS = {
+    add:     { sym: "+",    cls: "Add",      arity: -1, prefix: "add", f: xs => xs.reduce((a, b) => a + b, 0),
+               d: () => 1, dn: () => "1" },
+    mul:     { sym: "×",    cls: "Multiply", arity: 2, prefix: "mul", f: xs => xs[0] * xs[1],
+               d: (xs, o, i) => xs[1 - i], dn: (nm, i) => nm[1 - i] },
+    square:  { sym: "^2",   cls: "Square",   arity: 1, prefix: "sq", f: xs => xs[0] * xs[0],
+               d: xs => 2 * xs[0], dn: nm => `2·${nm[0]}` },
+    pow:     { sym: "^k",   cls: "Power",    arity: 1, prefix: "pw", f: (xs, p) => xs[0] ** p,
+               d: (xs, o, i, p) => p * xs[0] ** (p - 1), dn: (nm, i, p) => `${p}·${nm[0]}^${p - 1}` },
+    neg:     { sym: "−",    cls: "Invert",   arity: 1, prefix: "neg", f: xs => -xs[0], d: () => -1, dn: () => "−1" },
+    sigmoid: { sym: "σ",    cls: "Sigmoid",  arity: 1, prefix: "sig", f: xs => 1 / (1 + Math.exp(-xs[0])),
+               d: (xs, o) => o * (1 - o), dn: () => "σ·(1−σ)" },
+    exp:     { sym: "exp",  cls: "Exp",      arity: 1, prefix: "ex", f: xs => Math.exp(xs[0]), d: (xs, o) => o, dn: nm => `exp(${nm[0]})` },
+    log:     { sym: "log",  cls: "Log",      arity: 1, prefix: "lg", f: xs => Math.log(xs[0]), d: xs => 1 / xs[0], dn: nm => `1/${nm[0]}` },
+    sin:     { sym: "sin",  cls: "Sin",      arity: 1, prefix: "sn", f: xs => Math.sin(xs[0]), d: xs => Math.cos(xs[0]), dn: nm => `cos ${nm[0]}` },
+    tanh:    { sym: "tanh", cls: "Tanh",     arity: 1, prefix: "th", f: xs => Math.tanh(xs[0]), d: (xs, o) => 1 - o * o, dn: () => "1−tanh²" },
+    relu:    { sym: "ReLU", cls: "ReLU",     arity: 1, prefix: "rl", f: xs => Math.max(0, xs[0]), d: xs => (xs[0] > 0 ? 1 : 0), dn: nm => `[${nm[0]} > 0]` },
+  };
+  const isOp = n => !!OPS[n.type];
+  const isSource = n => n.type === "input" || n.type === "const";
+  const FUNCS = { sigmoid: "sigmoid", sig: "sigmoid", "σ": "sigmoid", exp: "exp", log: "log", ln: "log", sin: "sin",
+                  tanh: "tanh", relu: "relu", square: "square", sq: "square" };
+  const RESERVED = new Set(("False None True and as assert async await break class continue def del elif else except finally for from " +
+    "global if import in is lambda nonlocal not or pass raise return try while with yield math print sum self " +
+    "Tape CompNode ConstantNode Add Multiply Square Power Invert Sigmoid Exp Log Sin Tanh ReLU").split(" "));
+
+  // ======================================================================== numbers
+  function fmt(v) {
+    if (v === undefined || v === null) return "";
+    if (Number.isNaN(v)) return "NaN";
+    if (!Number.isFinite(v)) return v > 0 ? "∞" : "−∞";
+    const a = Math.abs(v);
+    const s = (a !== 0 && (a < 1e-3 || a >= 1e5)) ? v.toExponential(2) : String(+v.toFixed(3));
+    return s === "-0" ? "0" : s.replace("-", "−");
+  }
+  const py = v => String(v);
+
+  // ======================================================================== parser
+  class ParseError extends Error { constructor(msg, line) { super(msg); this.line = line; } }
+
+  function tokenize(src) {
+    src = src.replace(/−/g, "-").replace(/[·×]/g, "*").replace(/#[^\n]*/g, "");
+    const re = /[ \t\r]*(?:(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)|([A-Za-z_σ][A-Za-z_0-9]*)|(\*\*|[-+*/^()=;\n]))/y;
+    const toks = [];
+    let line = 1;
+    re.lastIndex = 0;
+    while (re.lastIndex < src.length) {
+      const start = re.lastIndex;
+      const m = re.exec(src);
+      if (!m) {
+        if (/^[ \t\r]*$/.test(src.slice(start))) break;
+        const ch = src.slice(start).trim()[0];
+        throw new ParseError(`unexpected character "${ch}"`, line);
+      }
+      if (m[1] !== undefined) toks.push({ t: "num", v: parseFloat(m[1]), line });
+      else if (m[2] !== undefined) toks.push({ t: "id", v: m[2], line });
+      else {
+        const s = m[3] === "**" ? "^" : m[3];
+        toks.push({ t: s === "\n" || s === ";" ? "sep" : s, line });
+        if (m[3] === "\n") line++;
+      }
+    }
+    toks.push({ t: "eof", line });
+    return toks;
+  }
+
+  function parseProgram(src) {
+    const toks = tokenize(src);
+    let k = 0;
+    const peek = (o = 0) => toks[k + o];
+    const next = () => toks[k++];
+    const expect = t => {
+      const tk = next();
+      if (tk.t !== t) throw new ParseError(`expected "${t}" but found ${tk.t === "eof" ? "the end" : `"${tk.v ?? tk.t}"`}`, tk.line);
+      return tk;
+    };
+    const negate = a => a.k === "num" ? { k: "num", v: -a.v } : { k: "op", op: "neg", args: [a] };
+
+    function expr() {
+      const terms = [term()];
+      while (peek().t === "+" || peek().t === "-") {
+        const s = next().t;
+        const t = term();
+        terms.push(s === "-" ? negate(t) : t);
+      }
+      return terms.length === 1 ? terms[0] : { k: "op", op: "add", args: terms };
+    }
+    function term() {
+      let left = unary();
+      while (peek().t === "*" || peek().t === "/") {
+        const s = next().t;
+        let right = unary();
+        if (s === "/") right = right.k === "num" ? { k: "num", v: 1 / right.v } : { k: "op", op: "pow", p: -1, args: [right] };
+        left = { k: "op", op: "mul", args: [left, right] };
+      }
+      return left;
+    }
+    function unary() {
+      if (peek().t === "-") { next(); return negate(unary()); }
+      if (peek().t === "+") { next(); return unary(); }
+      return power();
+    }
+    function power() {
+      const base = primary();
+      if (peek().t !== "^") return base;
+      const tk = next();
+      let sign = 1;
+      if (peek().t === "-") { next(); sign = -1; }
+      let paren = false;
+      if (peek().t === "(") { next(); paren = true; if (peek().t === "-") { next(); sign = -sign; } }
+      const e = peek();
+      if (e.t !== "num") throw new ParseError("the exponent must be a number (x^2, h^4, x^-1)", tk.line);
+      next();
+      if (paren) expect(")");
+      const p = sign * e.v;
+      if (p === 1) return base;
+      if (p === 2) return { k: "op", op: "square", args: [base] };
+      return { k: "op", op: "pow", p, args: [base] };
+    }
+    function primary() {
+      const tk = next();
+      if (tk.t === "num") return { k: "num", v: tk.v };
+      if (tk.t === "(") { const e = expr(); expect(")"); return e; }
+      if (tk.t === "id") {
+        if (peek().t === "(") {
+          const fn = FUNCS[tk.v];
+          if (!fn) throw new ParseError(`unknown function "${tk.v}" (use sigmoid, exp, log, sin, tanh, relu)`, tk.line);
+          next();
+          const a = expr();
+          expect(")");
+          return { k: "op", op: fn, args: [a] };
+        }
+        if (FUNCS[tk.v] && tk.v !== "sq") throw new ParseError(`"${tk.v}" is a function: write ${tk.v}(…)`, tk.line);
+        if (RESERVED.has(tk.v)) throw new ParseError(`"${tk.v}" is reserved in Python, choose another name`, tk.line);
+        return { k: "var", name: tk.v, line: tk.line };
+      }
+      throw new ParseError(tk.t === "eof" ? "unexpected end of the formula" : `unexpected "${tk.v ?? tk.t}"`, tk.line);
+    }
+
+    const stmts = [];
+    while (peek().t !== "eof") {
+      if (peek().t === "sep") { next(); continue; }
+      const line = peek().line;
+      let name = null;
+      if (peek().t === "id" && peek(1).t === "=") {
+        name = next().v;
+        next();
+        if (RESERVED.has(name) || FUNCS[name]) throw new ParseError(`"${name}" cannot be used as a name`, line);
+      }
+      const e = expr();
+      if (peek().t !== "sep" && peek().t !== "eof") throw new ParseError(`unexpected "${peek().v ?? peek().t}"`, peek().line);
+      stmts.push({ name, expr: e, line });
+    }
+    if (!stmts.length) throw new ParseError("the formula is empty", 1);
+    return stmts;
+  }
+
+  // ======================================================================== graph model
+  const S = {
+    G: null,
+    values: {}, roles: {},          // remembered by input name across rebuilds
+    ord: null, names: null,
+    k: 0, steps: [],                // execution: number of steps done on the tape
+    sel: null, drag: null,
+    showVal: true, showGrad: true, full: false, codeTab: "tape",
+    hist: [], timer: null, fromGraph: false,
+  };
+  const newGraph = () => ({ nodes: new Map(), next: 1, seq: 0, output: null });
+  const node = id => S.G.nodes.get(id);
+  function mk(G, type, extra = {}) {
+    const n = { id: G.next++, seq: G.seq++, type, name: null, inputs: [], x: 0, y: 0, ...extra };
+    if (OPS[type] && OPS[type].arity > 0 && !extra.inputs) n.inputs = Array(OPS[type].arity).fill(null);
+    if (type === "pow" && n.p === undefined) n.p = 3;
+    G.nodes.set(n.id, n);
+    return n;
+  }
+  const defaultRole = name => (/^w/.test(name) || /^b\d+$/.test(name) || name === "bias") ? "param" : "data";
+
+  function buildFromProgram(stmts) {
+    const G = newGraph();
+    const env = new Map();
+    function build(a) {
+      if (a.k === "num") return mk(G, "const", { value: a.v }).id;
+      if (a.k === "var") {
+        if (env.has(a.name)) return env.get(a.name);
+        const n = mk(G, "input", { name: a.name, value: S.values[a.name] ?? 1, role: S.roles[a.name] ?? defaultRole(a.name) });
+        env.set(a.name, n.id);
+        return n.id;
+      }
+      const ids = a.args.map(build);
+      return mk(G, a.op, { inputs: ids, p: a.p }).id;
+    }
+    let last = null;
+    for (const st of stmts) {
+      if (st.name && env.has(st.name)) throw new ParseError(`"${st.name}" is already defined (or used as an input above)`, st.line);
+      const id = build(st.expr);
+      const n = G.nodes.get(id);
+      if (st.name) {
+        if (n.type === "const") {                   // "a = 2": a named input with that value
+          n.type = "input"; n.name = st.name; n.role = S.roles[st.name] ?? defaultRole(st.name);
+        } else if (isOp(n) && !n.name) n.name = st.name;
+        env.set(st.name, id);                        // otherwise an alias
+      }
+      last = id;
+    }
+    G.output = last;
+    return G;
+  }
+
+  function consumersOf(G) {
+    const cons = new Map([...G.nodes.keys()].map(id => [id, []]));
+    for (const n of G.nodes.values()) for (const i of n.inputs) if (i != null && cons.has(i)) cons.get(i).push(n.id);
+    return cons;
+  }
+
+  // tape order = code order: inputs first, then the operations (inline constants right before their consumer), output last
+  function computeOrder(G) {
+    const nodes = [...G.nodes.values()];
+    const cons = consumersOf(G);
+    const errs = [];
+    for (const n of nodes) {
+      if (!isOp(n)) continue;
+      const ar = OPS[n.type].arity;
+      if (ar === -1 ? n.inputs.length < 1 : n.inputs.some(i => i == null)) errs.push(`a ${OPS[n.type].cls} node is missing an input`);
+    }
+    let out = G.output;
+    if (!G.nodes.has(out) || cons.get(out).length) out = null;
+    if (out == null) {
+      const sinks = nodes.filter(n => isOp(n) && !cons.get(n.id).length).sort((a, b) => b.seq - a.seq);
+      if (sinks.length) out = sinks[0].id;
+      else {
+        const lone = nodes.filter(n => !cons.get(n.id).length).sort((a, b) => b.seq - a.seq);
+        if (lone.length) out = lone[0].id;
+      }
+    }
+    if (out == null) errs.push("the graph is empty");
+    const inline = new Set(nodes.filter(n => n.type === "const" && cons.get(n.id).length === 1 && !n.name).map(n => n.id));
+    const heads = nodes.filter(n => isSource(n) && !inline.has(n.id) && n.id !== out).sort((a, b) => a.seq - b.seq).map(n => n.id);
+    const ops = nodes.filter(isOp);
+    const indeg = new Map(ops.map(n => [n.id, n.inputs.filter(i => i != null && G.nodes.has(i) && isOp(G.nodes.get(i))).length]));
+    const done = [];
+    const ready = ops.filter(n => indeg.get(n.id) === 0);
+    while (ready.length) {
+      ready.sort((a, b) => (a.id === out) - (b.id === out) || a.seq - b.seq);
+      const n = ready.shift();
+      done.push(n.id);
+      for (const c of cons.get(n.id)) {
+        indeg.set(c, indeg.get(c) - 1);
+        if (indeg.get(c) === 0) ready.push(G.nodes.get(c));
+      }
+    }
+    if (done.length < ops.length) errs.push("the graph has a cycle");
+    const list = [...heads];
+    for (const id of done) {
+      for (const i of G.nodes.get(id).inputs) if (inline.has(i) && !list.includes(i)) list.push(i);
+      list.push(id);
+    }
+    if (out != null && !list.includes(out)) list.push(out);       // a lone input as output
+    const unused = nodes.filter(n => n.id !== out && !cons.get(n.id).length).length;
+    return { list, inline, output: out, errs, cons, unused };
+  }
+
+  // names used in the code: given names, auto names for the rest
+  function codeNames() {
+    const G = S.G, used = new Set();
+    for (const n of G.nodes.values()) if (n.name) used.add(n.name);
+    const names = new Map(), cnt = {};
+    const fresh = prefix => { let k; do { cnt[prefix] = (cnt[prefix] || 0) + 1; k = prefix + cnt[prefix]; } while (used.has(k)); used.add(k); return k; };
+    const ids = S.ord ? S.ord.list : [...G.nodes.keys()];
+    for (const id of [...ids, ...[...G.nodes.keys()].filter(i => !ids.includes(i))]) {
+      const n = G.nodes.get(id);
+      if (n.name) names.set(id, n.name);
+      else if (n.type === "const") names.set(id, S.ord && S.ord.inline.has(id) ? fmt(n.value) : fresh("c"));
+      else if (isOp(n)) names.set(id, fresh(OPS[n.type].prefix));
+      else names.set(id, fresh("x"));
+    }
+    return names;
+  }
+  const tapeName = () => [...S.G.nodes.values()].some(n => n.name === "t") ? "tape" : "t";
+
+  // ======================================================================== evaluation
+  function evaluate() {
+    const G = S.G, ord = S.ord;
+    if (ord.errs.length) return;
+    for (const id of ord.list) {
+      const n = G.nodes.get(id);
+      if (isSource(n)) n.out = n.value;
+      else n.out = OPS[n.type].f(n.inputs.map(i => G.nodes.get(i).out), n.p);
+    }
+    for (const n of G.nodes.values()) n.grad = 0;
+    S.edgeGrad = new Map();
+    G.nodes.get(ord.output).grad = 1;
+    for (const id of [...ord.list].reverse()) {
+      const n = G.nodes.get(id);
+      if (!isOp(n)) continue;
+      const xs = n.inputs.map(i => G.nodes.get(i).out);
+      n.inputs.forEach((i, s) => {
+        const c = OPS[n.type].d(xs, n.out, s, n.p) * n.grad;
+        S.edgeGrad.set(`${n.id}:${s}`, c);
+        G.nodes.get(i).grad += c;
+      });
+    }
+  }
+
+  // steps on the tape: forward over all nodes, the seed, backward over the operations (reverse order)
+  function buildSteps() {
+    const ord = S.ord;
+    if (ord.errs.length) { S.steps = []; return; }
+    S.steps = [
+      ...ord.list.map(id => ({ ph: "f", id })),
+      { ph: "seed" },
+      ...[...ord.list].reverse().filter(id => isOp(node(id))).map(id => ({ ph: "b", id })),
+    ];
+  }
+  const nF = () => S.ord.list.length;
+  const fwdDone = () => Math.min(S.k, nF());
+  const seeded = () => S.k > nF();
+  const bwdDone = () => Math.max(0, S.k - nF() - 1);
+
+  function visible() {
+    const outShown = new Set(S.ord.list.slice(0, fwdDone()));
+    const edges = new Set();
+    for (const st of S.steps.slice(nF() + 1, nF() + 1 + bwdDone())) {
+      node(st.id).inputs.forEach((_, s) => edges.add(`${st.id}:${s}`));
+    }
+    return { outShown, edges, seeded: seeded() };
+  }
+  // the gradient a node has accumulated so far (running sum while stepping backwards)
+  function partialGrad(id, vis) {
+    let g = vis.seeded && id === S.ord.output ? 1 : 0, any = vis.seeded && id === S.ord.output;
+    for (const c of S.ord.cons.get(id)) {
+      node(c).inputs.forEach((i, s) => {
+        if (i === id && vis.edges.has(`${c}:${s}`)) { g += S.edgeGrad.get(`${c}:${s}`); any = true; }
+      });
+    }
+    return any ? g : null;
+  }
+
+  // ======================================================================== structure changes
+  function structureChanged({ keepK = false, formula = true } = {}) {
+    stopRun();
+    S.ord = computeOrder(S.G);
+    S.names = codeNames();
+    evaluate();
+    buildSteps();
+    if (!keepK) { S.k = 0; S.allShown = false; }
+    S.k = Math.min(S.k, S.steps.length);
+    if (formula) { $("formula").value = graphToFormula(); $("fsrc").textContent = "(written from the graph)"; $("ferr").textContent = ""; }
+    render();
+  }
+  function valuesChanged() {
+    evaluate();
+    render();
+  }
+
+  function buildFromText(text, { layoutNow = true } = {}) {
+    try {
+      const stmts = parseProgram(text);
+      S.G = buildFromProgram(stmts);
+      $("ferr").textContent = "";
+      $("fsrc").textContent = "";
+    } catch (e) {
+      if (!(e instanceof ParseError)) throw e;
+      $("ferr").textContent = `Line ${e.line}: ${e.message}`;
+      return false;
+    }
+    S.sel = null; S.hist = [];
+    S.ord = computeOrder(S.G);
+    S.names = codeNames();
+    if (layoutNow) { autoLayout(); fitView(); }
+    evaluate();
+    buildSteps();
+    S.k = 0; S.allShown = false;
+    render();
+    return true;
+  }
+
+  // ======================================================================== graph -> formula
+  function graphToFormula() {
+    const G = S.G, ord = S.ord, names = S.names, cons = ord.cons;
+    if (!G.nodes.size) return "";
+    const stmtIds = ord.list.filter(id => {
+      const n = node(id);
+      return isOp(n) && (n.name || cons.get(id).length > 1 || id === ord.output || !cons.get(id).length);
+    });
+    const stmtSet = new Set(stmtIds);
+    const PREC = { add: 1, mul: 2, neg: 3, square: 4, pow: 4 };
+    function ex(id, need, top = false) {
+      if (id == null) return "?";
+      const n = node(id);
+      if (n.type === "input") return n.name;
+      if (n.type === "const") { const s = py(n.value); return n.value < 0 && need > 0 ? `(${s})` : s; }
+      if (!top && stmtSet.has(id)) return names.get(id);
+      let s, p;
+      const a = n.inputs;
+      switch (n.type) {
+        case "add":
+          p = 1;
+          s = a.map((i, j) => {
+            const c = i == null ? null : node(i);
+            if (c && c.type === "neg" && !stmtSet.has(i)) return (j ? " - " : "-") + ex(c.inputs[0], 2);
+            return (j ? " + " : "") + ex(i, 1);
+          }).join("");
+          break;
+        case "mul": p = 2; s = `${ex(a[0], 2)} * ${ex(a[1], 3)}`; break;
+        case "neg": p = 3; s = `-${ex(a[0], 4)}`; break;
+        case "square": p = 4; s = `${ex(a[0], 5)}^2`; break;
+        case "pow": p = 4; s = `${ex(a[0], 5)}^${n.p < 0 ? `(${n.p})` : n.p}`; break;
+        default: p = 5; s = `${n.type}(${ex(a[0], 0)})`;
+      }
+      return p < need ? `(${s})` : s;
+    }
+    const lines = stmtIds.map(id => `${names.get(id)} = ${ex(id, 0, true)}`);
+    if (!lines.length && ord.output != null) lines.push(names.get(ord.output));
+    return lines.join("\n");
+  }
+
+  // ======================================================================== code generation
+  const PY_UNARY = {
+    square:  ["self.x.output ** 2", "2 * self.x.output"],
+    neg:     ["-self.x.output", "-1"],
+    sigmoid: ["1 / (1 + math.exp(-self.x.output))", "self.output * (1 - self.output)"],
+    exp:     ["math.exp(self.x.output)", "self.output"],
+    log:     ["math.log(self.x.output)", "1 / self.x.output"],
+    sin:     ["math.sin(self.x.output)", "math.cos(self.x.output)"],
+    tanh:    ["math.tanh(self.x.output)", "1 - self.output ** 2"],
+    relu:    ["max(0.0, self.x.output)", "(1.0 if self.x.output > 0 else 0.0)"],
+  };
+  const FRAMEWORK = `import math
+
+
+class CompNode:
+    """A node of the computational graph; it registers itself on the tape."""
+    def __init__(self, tape):
+        tape.add(self)
+        self.output = 0
+        self.gradient = 0
+
+    def forward(self):            # computes self.output from the inputs' outputs
+        raise NotImplementedError
+
+    def backward(self):           # passes self.gradient * local derivative to the inputs
+        raise NotImplementedError
+
+    def set_gradient(self, gradient):
+        self.gradient = gradient
+
+    def add_gradient(self, gradient):
+        self.gradient += gradient
+
+
+class Tape:
+    def __init__(self):
+        self.computations = []
+
+    def add(self, node):
+        self.computations.append(node)
+
+    def forward(self):
+        for node in self.computations:
+            node.forward()
+
+    def backward(self):
+        for node in self.computations:
+            node.set_gradient(0)
+        self.computations[-1].set_gradient(1)    # the last node on the tape is the output
+        for node in reversed(self.computations):
+            node.backward()
+
+
+class ConstantNode(CompNode):
+    def __init__(self, value, tape):
+        self.value = value
+        super().__init__(tape)
+
+    def forward(self):
+        self.output = self.value
+
+    def backward(self):
+        pass
+`;
+  function classCode(type) {
+    if (type === "add") return `
+class Add(CompNode):
+    def __init__(self, *args):           # Add(a, b, ..., tape)
+        *self.inputs, tape = args
+        super().__init__(tape)
+
+    def forward(self):
+        self.output = sum(x.output for x in self.inputs)
+
+    def backward(self):
+        for x in self.inputs:
+            x.add_gradient(self.gradient)
+`;
+    if (type === "mul") return `
+class Multiply(CompNode):
+    def __init__(self, left, right, tape):
+        self.left = left
+        self.right = right
+        super().__init__(tape)
+
+    def forward(self):
+        self.output = self.left.output * self.right.output
+
+    def backward(self):
+        self.left.add_gradient(self.right.output * self.gradient)
+        self.right.add_gradient(self.left.output * self.gradient)
+`;
+    if (type === "pow") return `
+class Power(CompNode):
+    def __init__(self, x, p, tape):
+        self.x = x
+        self.p = p
+        super().__init__(tape)
+
+    def forward(self):
+        self.output = self.x.output ** self.p
+
+    def backward(self):
+        self.x.add_gradient(self.p * self.x.output ** (self.p - 1) * self.gradient)
+`;
+    const [f, d] = PY_UNARY[type];
+    return `
+class ${OPS[type].cls}(CompNode):
+    def __init__(self, x, tape):
+        self.x = x
+        super().__init__(tape)
+
+    def forward(self):
+        self.output = ${f}
+
+    def backward(self):
+        self.x.add_gradient(${d} * self.gradient)
+`;
+  }
+
+  // returns [{text, ids}] ; ids: nodes created on this line (for highlighting), or "fwd"/"bwd"
+  function codeLines() {
+    const G = S.G, ord = S.ord, nm = S.names, T = tapeName();
+    const L = [];
+    const push = (text, ids = []) => L.push({ text, ids });
+    if (S.full) {
+      FRAMEWORK.split("\n").forEach(t => push(t));
+      const used = [...new Set([...G.nodes.values()].filter(isOp).map(n => n.type))]
+        .sort((a, b) => Object.keys(OPS).indexOf(a) - Object.keys(OPS).indexOf(b));
+      for (const t of used) classCode(t).split("\n").forEach(x => push(x));
+      push(""); push("");
+    }
+    if (ord.errs.length) push(`# incomplete graph: ${ord.errs[0]}`);
+    push(`${T} = Tape()`);
+    for (const id of ord.list) {
+      const n = node(id);
+      if (n.type === "input") push(`${nm.get(id)} = ConstantNode(${py(n.value)}, ${T})`, [id]);
+      else if (n.type === "const" && !ord.inline.has(id)) push(`${nm.get(id)} = ConstantNode(${py(n.value)}, ${T})`, [id]);
+    }
+    push("");
+    for (const id of ord.list) {
+      const n = node(id);
+      if (!isOp(n)) continue;
+      const ids = [id];
+      const args = n.inputs.map(i => {
+        if (i == null) return "None";
+        if (ord.inline.has(i)) { ids.unshift(i); return `ConstantNode(${py(node(i).value)}, ${T})`; }
+        return nm.get(i);
+      });
+      if (n.type === "pow") args.push(py(n.p));
+      push(`${nm.get(id)} = ${OPS[n.type].cls}(${args.join(", ")}, ${T})`, ids);
+    }
+    push("");
+    push(`${T}.forward()`, ["fwd"]);
+    push(`${T}.backward()`, ["bwd"]);
+    if (ord.output != null && !ord.errs.length) {
+      const o = nm.get(ord.output);
+      push("");
+      push(`print("${o} =", ${o}.output)`);
+      const ins = ord.list.filter(id => node(id).type === "input" && id !== ord.output);
+      const params = ins.filter(id => node(id).role === "param");
+      for (const id of (params.length ? params : ins)) push(`print("d${o}/d${nm.get(id)} =", ${nm.get(id)}.gradient)`);
+    }
+    return L;
+  }
+
+  // ---------------------------------------------------------------- naive PyTorch version of the same graph
+  // one scalar tensor per input; inputs whose gradient the framework code prints get requires_grad=True
+  const TORCH_FN = { square: "pow", pow: "pow", sigmoid: "sigmoid", exp: "exp", log: "log", sin: "sin", tanh: "tanh", relu: "relu" };
+  const TORCH_GRADFN = { add: "AddBackward0", mul: "MulBackward0", square: "PowBackward0", pow: "PowBackward0",
+    neg: "NegBackward0", sigmoid: "SigmoidBackward0", exp: "ExpBackward0", log: "LogBackward0", sin: "SinBackward0",
+    tanh: "TanhBackward0", relu: "ReluBackward0" };
+  const tnum = v => Number.isInteger(v) ? v.toFixed(1) : String(v);          // python float literal: 2.0, 0.5
+  function tstr(v) {                                                         // how torch prints a float32 scalar
+    v = Math.fround(v);
+    if (!Number.isFinite(v)) return Number.isNaN(v) ? "nan" : (v > 0 ? "inf" : "-inf");
+    const a = Math.abs(v);
+    if (a !== 0 && (a >= 1e8 || a < 1e-4)) return v.toExponential(4).replace(/e([+-])(\d)$/, "e$10$2");
+    if (Number.isInteger(v)) return `${v}.`;
+    return v.toFixed(4);
+  }
+  function torchLines() {
+    const G = S.G, ord = S.ord, nm = S.names;
+    const L = [];
+    const push = (text, ids = []) => L.push({ text, ids });
+    push("import torch");
+    if (ord.errs.length) { push(""); push(`# incomplete graph: ${ord.errs[0]}`); return L; }
+    const out = ord.output;
+    const ins = ord.list.filter(id => node(id).type === "input" && id !== out);
+    const params = ins.filter(id => node(id).role === "param");
+    const tracked = new Set(params.length ? params : ins);
+    for (const id of ord.list) {
+      const n = node(id);
+      if (n.type === "input")
+        push(`${nm.get(id)} = torch.tensor(${tnum(n.value)}${tracked.has(id) ? ", requires_grad=True" : ""})`, [id]);
+      else if (n.type === "const" && !ord.inline.has(id)) push(`${nm.get(id)} = torch.tensor(${tnum(n.value)})`, [id]);
+    }
+    push("");
+    for (const id of ord.list) {
+      const n = node(id);
+      if (!isOp(n)) continue;
+      const ids = [id];
+      const arithmetic = n.type === "add" || n.type === "mul";
+      const args = n.inputs.map(i => {
+        if (ord.inline.has(i)) { ids.unshift(i); const v = node(i).value; return arithmetic ? py(v) : `torch.tensor(${tnum(v)})`; }
+        return nm.get(i);
+      });
+      let rhs;
+      if (n.type === "add") rhs = args.join(" + ");
+      else if (n.type === "mul") rhs = args.join(" * ");
+      else if (n.type === "neg") rhs = `-${args[0]}`;
+      else if (n.type === "square") rhs = `torch.pow(${args[0]}, 2)`;
+      else if (n.type === "pow") rhs = `torch.pow(${args[0]}, ${py(n.p)})`;
+      else rhs = `torch.${TORCH_FN[n.type]}(${args[0]})`;
+      push(`${nm.get(id)} = ${rhs}`, ids);
+    }
+    if (out == null) return L;
+    const o = nm.get(out), on = node(out);
+    const outStr = isOp(on) && tracked.size ? `tensor(${tstr(on.out)}, grad_fn=<${TORCH_GRADFN[on.type]}>)` : `tensor(${tstr(on.out)})`;
+    const w = Math.max(...[`print(${o})`, ...[...tracked].map(id => `print(${nm.get(id)}.grad)`)].map(s => s.length)) + 2;
+    push("");
+    push(`print(${o})`.padEnd(w) + `# ${outStr}`);
+    if (!isOp(on) || !tracked.size) return L;
+    push("");
+    push(`${o}.backward()`, ["bwd"]);
+    for (const id of ord.list.filter(i => tracked.has(i)))
+      push(`print(${nm.get(id)}.grad)`.padEnd(w) + `# tensor(${tstr(node(id).grad)})`);
+    return L;
+  }
+
+  function highlightPy(s) {
+    const esc = s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    if (/^\s*#/.test(esc)) return `<span class="com">${esc}</span>`;
+    return esc.replace(/("[^"]*")|(#.*$)|\b(class|def|return|for|in|import|pass|raise|super|self|if|else|sum|max|print|True|False)\b|\b(Tape|CompNode|ConstantNode|Add|Multiply|Square|Power|Invert|Sigmoid|Exp|Log|Sin|Tanh|ReLU|NotImplementedError|torch)\b|\b(\d+\.?\d*(?:e[+-]?\d+)?)\b/g,
+      (m, str, com, kw, cls, num) => str ? `<span class="str">${str}</span>` : com ? `<span class="com">${com}</span>` :
+        kw ? `<span class="kw">${kw}</span>` : cls ? `<span class="cls">${cls}</span>` : `<span class="num">${num}</span>`);
+  }
+
+  // ======================================================================== layout
+  const DX = 140, DY = 74, R = 21;
+  function autoLayout() {
+    const G = S.G, nodes = [...G.nodes.values()];
+    if (!nodes.length) return;
+    const cons = consumersOf(G);
+    // depth = longest path from the sources (topological order, ignoring cycles)
+    const order = [], indeg = new Map(nodes.map(n => [n.id, n.inputs.filter(i => i != null && G.nodes.has(i)).length]));
+    const q = nodes.filter(n => indeg.get(n.id) === 0).sort((a, b) => a.seq - b.seq);
+    while (q.length) {
+      const n = q.shift(); order.push(n);
+      for (const c of cons.get(n.id)) { indeg.set(c, indeg.get(c) - 1); if (indeg.get(c) === 0) q.push(G.nodes.get(c)); }
+    }
+    for (const n of nodes) if (!order.includes(n)) order.push(n);
+    const depth = new Map();
+    for (const n of order) {
+      const ins = n.inputs.filter(i => i != null && depth.has(i));
+      depth.set(n.id, ins.length ? Math.max(...ins.map(i => depth.get(i))) + 1 : 0);
+    }
+    // pull sources to the layer just before their first consumer
+    for (const n of order) {
+      if (n.inputs.some(i => i != null)) continue;
+      const cs = cons.get(n.id);
+      if (cs.length) depth.set(n.id, Math.max(0, Math.min(...cs.map(c => depth.get(c))) - 1));
+    }
+    const maxD = Math.max(...depth.values());
+    const layers = Array.from({ length: maxD + 1 }, () => []);
+    for (const n of order) layers[depth.get(n.id)].push(n);
+    const place = () => layers.forEach(L => L.forEach((n, i) => { n.y = (i - (L.length - 1) / 2) * DY; }));
+    layers.forEach(L => L.sort((a, b) => a.seq - b.seq));
+    place();
+    for (let it = 0; it < 6; it++) {
+      for (const L of (it % 2 ? [...layers].reverse() : layers)) {
+        const bary = new Map(L.map(n => {
+          const nb = [...n.inputs.filter(i => i != null && G.nodes.has(i)), ...cons.get(n.id)].map(i => G.nodes.get(i).y);
+          return [n.id, nb.length ? nb.reduce((a, b) => a + b, 0) / nb.length : n.y];
+        }));
+        L.sort((a, b) => bary.get(a.id) - bary.get(b.id) || a.seq - b.seq);
+        L.forEach((n, i) => { n.y = (i - (L.length - 1) / 2) * DY; });
+      }
+    }
+    for (const n of nodes) n.x = depth.get(n.id) * DX;
+  }
+  let VB = { x: -80, y: -200, w: 800, h: 400 };
+  function fitView() {
+    const nodes = [...S.G.nodes.values()];
+    if (!nodes.length) { VB = { x: -100, y: -250, w: 900, h: 500 }; return; }
+    let x0 = Math.min(...nodes.map(n => n.x)) - 70, x1 = Math.max(...nodes.map(n => n.x)) + 130;
+    let y0 = Math.min(...nodes.map(n => n.y)) - 60, y1 = Math.max(...nodes.map(n => n.y)) + 60;
+    const r = svg.clientWidth && svg.clientHeight ? svg.clientWidth / svg.clientHeight : 1.6;
+    let w = x1 - x0, h = y1 - y0;
+    if (w / h < r) { const nw = h * r; x0 -= (nw - w) / 2; w = nw; } else { const nh = w / r; y0 -= (nh - h) / 2; h = nh; }
+    const minW = 620;
+    if (w < minW) { const s = minW / w; x0 -= (w * s - w) / 2; y0 -= (h * s - h) / 2; w *= s; h *= s; }
+    VB = { x: x0, y: y0, w, h };
+  }
+
+  // ======================================================================== rendering: canvas
+  const boxW = n => n.type === "input" ? Math.max(40, 10 * n.name.length + 18) : Math.max(30, 8 * fmt(n.value).length + 14);
+  const portOut = n => isOp(n) ? [n.x + R, n.y] : [n.x + boxW(n) / 2, n.y];
+  function portIn(n, i, k) {
+    if (!isOp(n)) return [n.x - boxW(n) / 2, n.y];
+    if (k <= 1) return [n.x - R, n.y];
+    const a = (i - (k - 1) / 2) * Math.min(0.55, 1.5 / (k - 1));
+    return [n.x - R * Math.cos(a), n.y + R * Math.sin(a)];
+  }
+  function bez(s, t, bend = 0) {
+    const dx = Math.max(28, Math.abs(t[0] - s[0]) * 0.45);
+    const c1 = [s[0] + dx, s[1] + bend], c2 = [t[0] - dx, t[1] + bend];
+    const mid = [(s[0] + 3 * c1[0] + 3 * c2[0] + t[0]) / 8, (s[1] + 3 * c1[1] + 3 * c2[1] + t[1]) / 8];
+    return { d: `M${s[0]},${s[1]} C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${t[0]},${t[1]}`, mid };
+  }
+  const T = (x, y, s, attrs = "") => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" ${attrs}>${s}</text>`;
+
+  function renderCanvas() {
+    const G = S.G, ord = S.ord, nm = S.names;
+    const ok = !ord.errs.length;
+    const vis = ok ? visible() : { outShown: new Set(), edges: new Set(), seeded: false };
+    const cur = ok ? curStep() : null;
+    let s = `<defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+      <marker id="arrS" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${C.sel}"/></marker>
+    </defs>`;
+    svg.setAttribute("viewBox", `${VB.x} ${VB.y} ${VB.w} ${VB.h}`);
+
+    // edges
+    let labels = "";
+    for (const n of G.nodes.values()) {
+      if (!isOp(n)) continue;
+      const k = OPS[n.type].arity === -1 ? n.inputs.length : OPS[n.type].arity;
+      n.inputs.forEach((i, slot) => {
+        const tpt = portIn(n, slot, k);
+        if (i == null || !G.nodes.has(i)) {
+          s += `<line x1="${tpt[0] - 34}" y1="${tpt[1]}" x2="${tpt[0]}" y2="${tpt[1]}" stroke="${C.grad}" stroke-width="2" stroke-dasharray="4 3"/>`;
+          s += T(tpt[0] - 42, tpt[1], "?", `fill="${C.grad}" font-size="15" font-weight="700"`);
+          return;
+        }
+        const dup = n.inputs.filter(j => j === i).length, nth = n.inputs.slice(0, slot).filter(j => j === i).length;
+        const src = node(i), b = bez(portOut(src), tpt, dup > 1 ? (nth - (dup - 1) / 2) * 44 : 0);
+        const key = `${n.id}:${slot}`;
+        const selE = S.sel && S.sel.kind === "edge" && S.sel.t === n.id && S.sel.slot === slot;
+        const active = cur && ((cur.ph === "f" && cur.id === n.id) || (cur.ph === "b" && cur.id === n.id));
+        const stroke = selE ? C.sel : active ? (cur.ph === "f" ? C.val : C.grad) : "#333";
+        s += `<path d="${b.d}" fill="none" stroke="${stroke}" stroke-width="${active || selE ? 3 : 1.8}" marker-end="url(#${selE ? "arrS" : "arr"})"/>`;
+        s += `<path class="edge-hit" data-t="${n.id}" data-slot="${slot}" d="${b.d}" fill="none" stroke="transparent" stroke-width="12"/>`;
+        if (S.showVal && vis.outShown.has(i)) labels += T(b.mid[0], b.mid[1] - 8, fmt(src.out), `class="lab" fill="${C.val}" font-size="13.5" font-weight="600"`);
+        if (S.showGrad && vis.edges.has(key)) labels += T(b.mid[0], b.mid[1] + 10, fmt(S.edgeGrad.get(key)), `class="lab" fill="${C.grad}" font-size="13.5" font-weight="700"`);
+      });
+    }
+    // output arrow
+    if (ord.output != null && G.nodes.has(ord.output)) {
+      const o = node(ord.output), p = portOut(o), e = [p[0] + 78, p[1]];
+      s += `<line x1="${p[0]}" y1="${p[1]}" x2="${e[0]}" y2="${e[1]}" stroke="#333" stroke-width="1.8" marker-end="url(#arr)"/>`;
+      const mx = (p[0] + e[0]) / 2;
+      if (ok && S.showVal && vis.outShown.has(o.id)) labels += T(mx, p[1] - 9, fmt(o.out), `class="lab" fill="${C.val}" font-size="14" font-weight="600"`);
+      if (ok && S.showGrad && vis.seeded) labels += T(mx, p[1] + 11, "1", `class="lab" fill="${C.grad}" font-size="14" font-weight="700"`);
+    }
+    // wire being dragged
+    if (S.drag && S.drag.kind === "wire") {
+      const src = node(S.drag.src), b = bez(portOut(src), S.drag.p);
+      s += `<path d="${b.d}" fill="none" stroke="${C.sel}" stroke-width="2.5" stroke-dasharray="6 4"/>`;
+    }
+
+    // nodes
+    for (const n of G.nodes.values()) {
+      const sel = S.sel && S.sel.kind === "node" && S.sel.id === n.id;
+      const isCur = cur && cur.id === n.id;
+      const glow = isCur ? (cur.ph === "f" ? "#DFF3E6" : "#FBE0E0") : null;
+      const pg = ok && S.showGrad ? partialGrad(n.id, vis) : null;
+      s += `<g class="node" data-id="${n.id}">`;
+      if (isOp(n)) {
+        if (glow) s += `<circle cx="${n.x}" cy="${n.y}" r="${R + 9}" fill="${glow}"/>`;
+        s += `<circle cx="${n.x}" cy="${n.y}" r="${R}" fill="${C.op}" stroke="${sel ? C.sel : "#555"}" stroke-width="${sel ? 3.5 : 1.6}"/>`;
+        const sym = n.type === "pow" ? `^${fmt(n.p)}` : OPS[n.type].sym;
+        const fs = sym.length >= 4 ? 11.5 : sym.length === 3 ? 13 : sym === "+" || sym === "×" || sym === "−" ? 22 : 16;
+        s += T(n.x, n.y + 1, sym, `font-size="${fs}" fill="#222"`);
+        if (n.name) s += T(n.x, n.y - R - 11, n.name, `class="lab" font-size="15" font-style="italic" fill="${C.name}"`);
+        const fan = S.ord.cons.get(n.id).length > 1;
+        if (pg !== null && (fan || n.id === S.ord.output))
+          s += T(n.x, n.y + R + 13, (fan ? "Σ " : "") + fmt(pg), `class="lab" font-size="12.5" font-weight="700" fill="${C.grad}"`);
+      } else {
+        const w = boxW(n), h = n.type === "input" ? 30 : 24;
+        if (glow) s += `<rect x="${n.x - w / 2 - 7}" y="${n.y - h / 2 - 7}" width="${w + 14}" height="${h + 14}" rx="8" fill="${glow}"/>`;
+        const fill = n.type === "const" ? "#fff" : n.role === "param" ? C.param : C.data;
+        s += `<rect x="${n.x - w / 2}" y="${n.y - h / 2}" width="${w}" height="${h}" rx="3" fill="${fill}"
+          stroke="${sel ? C.sel : n.type === "const" ? "#999" : "#333"}" stroke-width="${sel ? 3 : 1.3}" ${n.type === "const" ? 'stroke-dasharray="4 3"' : ""}/>`;
+        const label = n.type === "input" ? n.name : fmt(n.value);
+        s += T(n.x, n.y + 1, label, `font-size="${n.type === "input" ? 17 : 14}" ${n.type === "input" ? 'font-style="italic"' : ""}
+          fill="${n.type === "input" && n.role === "param" ? "#fff" : "#111"}"`);
+        if (pg !== null && n.type === "input") s += T(n.x, n.y + h / 2 + 12, fmt(pg), `class="lab" font-size="13" font-weight="700" fill="${C.grad}"`);
+      }
+      const po = portOut(n);
+      s += `<circle class="port-out" data-id="${n.id}" cx="${po[0]}" cy="${po[1]}" r="5" fill="#fff" stroke="#888" stroke-width="1.3"/>`;
+      s += `</g>`;
+    }
+    svg.innerHTML = s + labels;
+  }
+
+  // ======================================================================== rendering: panels
+  function renderCode() {
+    const LT = codeLines(), LP = torchLines();
+    const L = S.codeTab === "torch" ? LP : LT;
+    S.torchText = LP.map(l => l.text).join("\n");
+    const cur = curStep();
+    const curIds = cur ? (cur.ph === "seed" ? ["bwd"] : [cur.id]) : [];
+    const phaseIds = cur ? (cur.ph === "f" ? ["fwd"] : ["bwd"]) : [];
+    $("code").innerHTML = L.map(l => {
+      const isCur = l.ids.some(i => curIds.includes(i)), isPhase = l.ids.some(i => phaseIds.includes(i));
+      return `<div class="ln ${isCur || isPhase ? "cur" : ""}">${highlightPy(l.text) || " "}</div>`;
+    }).join("");
+    S.codeText = LT.map(l => l.text).join("\n");
+    S.copyText = L.map(l => l.text).join("\n");
+    const curEl = $("code").querySelector(".ln.cur");
+    if (curEl && S.timer) curEl.scrollIntoView({ block: "nearest" });
+  }
+
+  function renderInputs() {
+    const ok = !S.ord.errs.length, vis = ok ? visible() : null;
+    const ins = [...S.G.nodes.values()].filter(n => n.type === "input").sort((a, b) => a.seq - b.seq);
+    const o = S.ord.output != null ? S.names.get(S.ord.output) : "L";
+    $("gHead").textContent = `∂${o}/∂·`;
+    $("inRows").innerHTML = ins.map(n => {
+      const g = ok ? partialGrad(n.id, vis) : null;
+      return `<tr><td class="nm">${n.name}</td>
+        <td><input type="number" step="0.1" data-id="${n.id}" value="${n.value}"></td>
+        <td><span class="role ${n.role === "param" ? "param" : ""}" data-id="${n.id}">${n.role === "param" ? "parameter" : "data"}</span></td>
+        <td class="g">${g === null ? "" : fmt(g)}</td></tr>`;
+    }).join("") || `<tr><td colspan="4" style="color:var(--muted)">no inputs</td></tr>`;
+    const hasParam = ins.some(n => n.role === "param");
+    $("gd").hidden = !hasParam;
+    $("hist").textContent = S.hist.length ? "loss: " + S.hist.map(fmt).join(" → ") : "";
+  }
+
+  function renderInspector() {
+    const el = $("insp");
+    if (!S.sel) { el.hidden = true; return; }
+    el.hidden = false;
+    if (S.sel.kind === "edge") {
+      const t = node(S.sel.t), src = node(t.inputs[S.sel.slot]);
+      el.innerHTML = `<h2>Selected edge</h2>
+        <div>${S.names.get(src.id)} → ${S.names.get(t.id)} (input ${S.sel.slot + 1} of ${OPS[t.type].cls})</div>
+        <div class="row"><button id="iDel">Delete edge</button></div>`;
+    } else {
+      const n = node(S.sel.id);
+      const kind = n.type === "input" ? (n.role === "param" ? "parameter (ConstantNode)" : "data (ConstantNode)") :
+        n.type === "const" ? "constant (ConstantNode)" : OPS[n.type].cls;
+      let h = `<h2>Selected: ${kind}</h2>`;
+      if (n.type === "input" || isOp(n))
+        h += `<div class="row"><label>name <input type="text" id="iName" value="${n.name ?? ""}" placeholder="${isOp(n) ? S.names.get(n.id) + " (auto)" : ""}"></label></div>`;
+      if (isSource(n)) h += `<div class="row"><label>value <input type="number" id="iVal" step="0.1" value="${n.value}"></label></div>`;
+      if (n.type === "pow") h += `<div class="row"><label>exponent <input type="number" id="iP" step="1" value="${n.p}"></label></div>`;
+      if (n.type === "input") h += `<div class="row"><label>role <select id="iRole"><option value="data">data</option><option value="param">parameter</option></select></label></div>`;
+      if (isOp(n) && OPS[n.type].arity === -1) h += `<div class="help">Add takes any number of inputs: connect more edges to it.</div>`;
+      h += `<div class="row" style="margin-top:6px">`;
+      if (S.ord.cons.get(n.id).length === 0 && S.ord.output !== n.id) h += `<button id="iOut">Make this the output</button>`;
+      h += `<button id="iDel">Delete node</button></div><div class="ferr" id="iErr"></div>`;
+      el.innerHTML = h;
+      if ($("iRole")) $("iRole").value = n.role;
+    }
+    wireInspector();
+  }
+  function wireInspector() {
+    const del = $("iDel");
+    if (del) del.onclick = deleteSelection;
+    if ($("iOut")) $("iOut").onclick = () => { S.G.output = S.sel.id; structureChanged(); };
+    if ($("iName")) $("iName").onchange = e => {
+      const n = node(S.sel.id), v = e.target.value.trim();
+      const taken = [...S.G.nodes.values()].some(m => m !== n && m.name === v);
+      if (v === "" && isOp(n)) { n.name = null; structureChanged({ keepK: true }); return; }
+      if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(v) || RESERVED.has(v) || FUNCS[v] || taken) {
+        $("iErr").textContent = taken ? `"${v}" is already used` : `"${v}" is not a valid name`;
+        e.target.value = n.name ?? ""; return;
+      }
+      if (n.type === "input") { S.values[v] = n.value; S.roles[v] = n.role; }
+      n.name = v;
+      structureChanged({ keepK: true });
+    };
+    if ($("iVal")) $("iVal").onchange = e => {
+      const n = node(S.sel.id), v = parseFloat(e.target.value);
+      if (!Number.isFinite(v)) return;
+      n.value = v; if (n.type === "input") S.values[n.name] = v;
+      structureChanged({ keepK: true });
+    };
+    if ($("iP")) $("iP").onchange = e => {
+      const v = parseFloat(e.target.value);
+      if (!Number.isFinite(v)) return;
+      node(S.sel.id).p = v; structureChanged({ keepK: true });
+    };
+    if ($("iRole")) $("iRole").onchange = e => { const n = node(S.sel.id); n.role = e.target.value; S.roles[n.name] = n.role; structureChanged({ keepK: true }); };
+  }
+
+  // ======================================================================== messages
+  function opText(n, withVals) {
+    const nm = S.names, a = n.inputs.map(i => withVals ? fmt(node(i).out) : nm.get(i));
+    switch (n.type) {
+      case "add": return a.join(" + ");
+      case "mul": return `${a[0]} · ${a[1]}`;
+      case "square": return `(${a[0]})²`;
+      case "pow": return `(${a[0]})^${fmt(n.p)}`;
+      case "neg": return `−(${a[0]})`;
+      case "sigmoid": return `σ(${a[0]})`;
+      default: return `${n.type}(${a[0]})`;
+    }
+  }
+  function renderMsg() {
+    const m = $("msg"), ord = S.ord, nm = S.names;
+    m.classList.toggle("err", !!ord.errs.length);
+    if (ord.errs.length) { m.innerHTML = `Cannot run: ${ord.errs[0]}.`; return; }
+    const o = nm.get(ord.output);
+    const extra = ord.unused ? ` <span style="color:var(--muted)">(${ord.unused} node${ord.unused > 1 ? "s are" : " is"} not connected to the output ${o}: ${ord.unused > 1 ? "their" : "its"} gradient stays 0)</span>` : "";
+    if (S.k === 0) {
+      m.innerHTML = `The tape holds ${ord.list.length} nodes in the order they were created (= the order of the code).
+        <b>Forward pass</b> computes all values, <b>backward pass</b> all gradients ∂${o}/∂·. Or go <b>step</b> by step.${extra}`;
+      return;
+    }
+    if (S.allShown) {
+      const ps = [...S.G.nodes.values()].filter(n => n.type === "input" && n.role === "param");
+      m.innerHTML = `All values (<b class="cv">green</b>) and gradients (<b class="cr">red</b>) are computed: <span class="m">${o} = <b class="cv">${fmt(node(ord.output).out)}</b></span>.
+        ${ps.length ? `Gradients of the parameters: ${ps.map(n => `<span class="m">∂${o}/∂${n.name} = <b class="cr">${fmt(n.grad)}</b></span>`).join(", ")}.` : ""}
+        Step through the tape to see each computation.${extra}`;
+      return;
+    }
+    const st = S.steps[S.k - 1], tag = `<span style="color:var(--muted)">step ${S.k}/${S.steps.length}</span> · `;
+    if (st.ph === "f") {
+      const n = node(st.id);
+      if (isSource(n)) m.innerHTML = `${tag}<b class="cv">forward</b> <span class="m">${nm.get(n.id)}</span> = ConstantNode: output <b class="cv">${fmt(n.out)}</b>`;
+      else m.innerHTML = `${tag}<b class="cv">forward</b> <span class="m">${nm.get(n.id)} = ${opText(n, false)} = ${opText(n, true)} = <b class="cv">${fmt(n.out)}</b></span>`;
+    } else if (st.ph === "seed") {
+      m.innerHTML = `${tag}<b class="cr">backward</b>: all gradients are set to 0, the output gets <span class="m">∂${o}/∂${o} = <b class="cr">1</b></span>;
+        then the tape is processed in reverse order.`;
+    } else {
+      const n = node(st.id), xs = n.inputs.map(i => node(i).out), names = n.inputs.map(i => nm.get(i));
+      const parts = n.inputs.map((i, s) => {
+        const d = OPS[n.type].d(xs, n.out, s, n.p), dn = OPS[n.type].dn(names, s, n.p);
+        const dShown = /^[−\d.]+$/.test(dn) ? dn : `(${dn} = ${fmt(d)})`;
+        return `<span class="m">${names[s]}</span> gets <span class="m"><b class="cr">${fmt(n.grad)}</b> · ${dShown} = <b class="cr">${fmt(S.edgeGrad.get(`${n.id}:${s}`))}</b></span>`;
+      });
+      m.innerHTML = `${tag}<b class="cr">backward</b> through <span class="m">${nm.get(n.id)}</span> (${OPS[n.type].cls}):
+        its gradient <span class="m">∂${o}/∂${nm.get(n.id)} = <b class="cr">${fmt(n.grad)}</b></span> times the local derivative goes to each input — ${parts.join("; ")}`;
+    }
+  }
+
+  function renderButtons() {
+    const ok = !S.ord.errs.length, n = S.steps.length, running = !!S.timer;
+    $("bFwd").disabled = !ok || running || S.k >= nF();
+    $("bBwd").disabled = !ok || running || S.k >= n;
+    $("bNext").disabled = !ok || running || S.k >= n;
+    $("bPrev").disabled = !ok || running || S.k <= 0;
+    $("bAll").disabled = !ok || running;
+    $("bReset").disabled = running;
+    $("bStepGD").disabled = !ok || running;
+  }
+
+  function render() {
+    renderCanvas(); renderCode(); renderInputs(); renderInspector(); renderMsg(); renderButtons();
+    if (S.debug) dumpDebug();
+  }
+  function renderLight() { renderCanvas(); }
+
+  // ======================================================================== running
+  function stopRun() { if (S.timer) { clearInterval(S.timer); S.timer = null; } }
+  const curStep = () => (!S.ord.errs.length && S.k > 0 && !S.allShown) ? S.steps[S.k - 1] : null;
+  function runTo(target) {
+    stopRun();
+    S.allShown = false;
+    const delay = +$("speed").value;
+    S.timer = setInterval(() => {
+      if (S.k >= target) { stopRun(); render(); return; }
+      S.k++;
+      render();
+    }, delay);
+    render();
+  }
+  $("bFwd").onclick = () => runTo(nF());
+  $("bBwd").onclick = () => { if (S.k < nF()) S.k = nF(); runTo(S.steps.length); };
+  $("bNext").onclick = () => { S.allShown = false; S.k = Math.min(S.steps.length, S.k + 1); render(); };
+  $("bPrev").onclick = () => { S.allShown = false; S.k = Math.max(0, S.k - 1); render(); };
+  $("bAll").onclick = () => { stopRun(); S.allShown = true; S.k = S.steps.length; render(); };
+  $("bReset").onclick = () => { stopRun(); S.k = 0; S.allShown = false; render(); };
+  $("cVal").onchange = e => { S.showVal = e.target.checked; render(); };
+  $("cGrad").onchange = e => { S.showGrad = e.target.checked; render(); };
+  $("cFull").onchange = e => { S.full = e.target.checked; render(); };
+  function setCodeTab(tab, draw = true) {
+    S.codeTab = tab;
+    for (const b of $("codeTabs").children) b.classList.toggle("on", b.dataset.tab === tab);
+    $("lFull").hidden = tab === "torch";
+    if (draw) render();
+  }
+  for (const b of $("codeTabs").children) b.onclick = () => setCodeTab(b.dataset.tab);
+  $("bCopy").onclick = () => {
+    navigator.clipboard?.writeText(S.copyText).then(() => { $("bCopy").textContent = "Copied"; setTimeout(() => $("bCopy").textContent = "Copy", 1200); });
+  };
+  $("bFit").onclick = () => { fitView(); renderLight(); };
+  $("bLayout").onclick = () => { autoLayout(); fitView(); render(); };
+  $("bStepGD").onclick = () => {
+    stopRun();
+    const eta = parseFloat($("eta").value) || 0;
+    const outV = node(S.ord.output).out;
+    if (!S.hist.length) S.hist.push(outV);
+    for (const n of S.G.nodes.values()) if (n.type === "input" && n.role === "param") { n.value -= eta * n.grad; n.value = +n.value.toFixed(6); S.values[n.name] = n.value; }
+    evaluate();
+    S.hist.push(node(S.ord.output).out);
+    if (S.hist.length > 8) S.hist = S.hist.slice(-8);
+    S.k = S.steps.length; S.allShown = true;
+    render();
+  };
+  $("bBuild").onclick = () => { if (buildFromText($("formula").value)) $("preset").value = ""; };
+  $("formula").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $("bBuild").click(); } });
+
+  $("inRows").addEventListener("change", e => {
+    const id = +e.target.dataset.id, v = parseFloat(e.target.value);
+    if (!e.target.matches("input") || !Number.isFinite(v)) return;
+    const n = node(id); n.value = v; S.values[n.name] = v; S.hist = [];
+    structureChanged({ keepK: true });
+  });
+  $("inRows").addEventListener("click", e => {
+    if (!e.target.classList.contains("role")) return;
+    const n = node(+e.target.dataset.id);
+    n.role = n.role === "param" ? "data" : "param"; S.roles[n.name] = n.role;
+    render();
+  });
+
+  // ======================================================================== editing on the canvas
+  function svgPoint(e) {
+    const p = svg.createSVGPoint();
+    p.x = e.clientX; p.y = e.clientY;
+    const q = p.matrixTransform(svg.getScreenCTM().inverse());
+    return [q.x, q.y];
+  }
+  function reaches(from, to) {          // is `to` reachable from `from` along the edges?
+    const cons = consumersOf(S.G), seen = new Set([from]), st = [from];
+    while (st.length) { const v = st.pop(); if (v === to) return true; for (const c of cons.get(v)) if (!seen.has(c)) { seen.add(c); st.push(c); } }
+    return false;
+  }
+  function connect(src, tgt) {
+    const t = node(tgt);
+    if (!isOp(t)) return flash(`${isSource(t) ? "Inputs and constants" : "This node"} take no inputs.`);
+    if (src === tgt || reaches(tgt, src)) return flash("That edge would create a cycle.");
+    const ar = OPS[t.type].arity;
+    if (ar === -1) t.inputs.push(src);
+    else {
+      const free = t.inputs.indexOf(null);
+      if (free < 0) return flash(`${OPS[t.type].cls} already has all ${ar} input${ar > 1 ? "s" : ""}: delete an edge first.`);
+      t.inputs[free] = src;
+    }
+    structureChanged();
+  }
+  function flash(text) { const m = $("msg"); m.classList.add("err"); m.textContent = text; setTimeout(renderMsg, 2200); }
+  function deleteSelection() {
+    if (!S.sel) return;
+    if (S.sel.kind === "edge") {
+      const t = node(S.sel.t);
+      if (OPS[t.type].arity === -1) t.inputs.splice(S.sel.slot, 1); else t.inputs[S.sel.slot] = null;
+    } else {
+      const id = S.sel.id;
+      S.G.nodes.delete(id);
+      for (const n of S.G.nodes.values()) {
+        if (!isOp(n)) continue;
+        if (OPS[n.type].arity === -1) n.inputs = n.inputs.filter(i => i !== id);
+        else n.inputs = n.inputs.map(i => (i === id ? null : i));
+      }
+      if (S.G.output === id) S.G.output = null;
+    }
+    S.sel = null;
+    structureChanged();
+  }
+  document.addEventListener("keydown", e => {
+    if ((e.key === "Delete" || e.key === "Backspace") && S.sel && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
+      e.preventDefault(); deleteSelection();
+    }
+    if (e.key === "Escape") { S.sel = null; render(); }
+  });
+
+  svg.addEventListener("pointerdown", e => {
+    const p = svgPoint(e);
+    const port = e.target.closest(".port-out"), nd = e.target.closest(".node"), ed = e.target.closest(".edge-hit");
+    if (port) {
+      S.drag = { kind: "wire", src: +port.dataset.id, p };
+    } else if (nd) {
+      const n = node(+nd.dataset.id);
+      S.sel = { kind: "node", id: n.id };
+      S.drag = { kind: "move", id: n.id, dx: n.x - p[0], dy: n.y - p[1] };
+    } else if (ed) {
+      S.sel = { kind: "edge", t: +ed.dataset.t, slot: +ed.dataset.slot };
+    } else {
+      S.sel = null;
+      S.drag = { kind: "pan", start: p, vb: { ...VB } };
+    }
+    svg.setPointerCapture(e.pointerId);
+    render();
+  });
+  svg.addEventListener("pointermove", e => {
+    if (!S.drag) return;
+    if (S.drag.kind === "pan") {
+      const c = svg.getScreenCTM();
+      VB.x = S.drag.vb.x - (e.clientX - S.drag.cx0) / c.a;
+      VB.y = S.drag.vb.y - (e.clientY - S.drag.cy0) / c.d;
+      if (S.drag.cx0 === undefined) { S.drag.cx0 = e.clientX; S.drag.cy0 = e.clientY; VB.x = S.drag.vb.x; VB.y = S.drag.vb.y; }
+      renderLight();
+      return;
+    }
+    const p = svgPoint(e);
+    if (S.drag.kind === "move") { const n = node(S.drag.id); n.x = p[0] + S.drag.dx; n.y = p[1] + S.drag.dy; }
+    else S.drag.p = p;
+    renderLight();
+  });
+  svg.addEventListener("pointerup", e => {
+    const d = S.drag;
+    S.drag = null;
+    if (d && d.kind === "wire") {
+      const el = document.elementFromPoint(e.clientX, e.clientY), nd = el && el.closest && el.closest(".node");
+      if (nd && +nd.dataset.id !== d.src) { connect(d.src, +nd.dataset.id); return; }
+    }
+    renderLight();
+  });
+  svg.addEventListener("wheel", e => {
+    e.preventDefault();
+    const p = svgPoint(e), s = Math.exp(e.deltaY * 0.0012);
+    VB = { x: p[0] - (p[0] - VB.x) * s, y: p[1] - (p[1] - VB.y) * s, w: VB.w * s, h: VB.h * s };
+    renderLight();
+  }, { passive: false });
+
+  // palette: press on an item and drag it onto the canvas (a click drops it in the middle of the view)
+  function freshInputName(prefix) { let k = 1; while ([...S.G.nodes.values()].some(n => n.name === prefix + k)) k++; return prefix + k; }
+  document.querySelectorAll("#palette .pi").forEach(el => el.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    const type = el.dataset.type;
+    let n;
+    if (type === "input" || type === "param") {
+      const name = freshInputName(type === "param" ? "w" : "x");
+      n = mk(S.G, "input", { name, value: 1, role: type === "param" ? "param" : "data" });
+      S.values[name] = 1; S.roles[name] = n.role;
+    } else if (type === "const") n = mk(S.G, "const", { value: 1 });
+    else n = mk(S.G, type);
+    const p = svgPoint(e);
+    n.x = p[0]; n.y = p[1];
+    S.sel = { kind: "node", id: n.id };
+    let moved = false;
+    const mv = ev => {
+      const r = svg.getBoundingClientRect();
+      if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) moved = true;
+      const q = svgPoint(ev); n.x = q[0]; n.y = q[1]; renderLight();
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up);
+      if (!moved) {
+        const k = S.G.nodes.size;
+        n.x = VB.x + VB.w / 2 + ((k * 37) % 120) - 60; n.y = VB.y + VB.h / 2 + ((k * 53) % 100) - 50;
+      }
+      structureChanged();
+    };
+    window.addEventListener("pointermove", mv);
+    window.addEventListener("pointerup", up);
+    structureChanged();
+  }));
+
+  // ======================================================================== presets
+  const PRESETS = {
+    blog: { label: "Blog: f = 5 · (a · b)",
+      text: "o = a * b\nf = 5 * o", values: { a: 2, b: 3 }, roles: { a: "data", b: "data" } },
+    slide: { label: "Slides: (w₁x₁ + w₂x₂ + w₃x₃)⁴",
+      text: "h1 = x1 * w1\nh2 = x2 * w2\nh3 = x3 * w3\nh = h1 + h2 + h3\ny = h^4",
+      values: { x1: 2, w1: 1, x2: 3, w2: 2, x3: -1, w3: 6 }, roles: { w1: "param", w2: "param", w3: "param" } },
+    chain: { label: "Chain rule: o = (x · y)²",
+      text: "h = x * y\no = h^2", values: { x: 3, y: 2 }, roles: { x: "data", y: "data" } },
+    sinx2: { label: "Univariate chain rule: o = sin(x²)",
+      text: "h = x^2\no = sin(h)", values: { x: 0.8 }, roles: { x: "data" } },
+    diamond: { label: "Diamond: y on two paths",
+      text: "h1 = x * y\nh2 = y * z\nh = h1 * h2\no = h * h", values: { x: 3, y: 2, z: 1 }, roles: { x: "data", y: "data", z: "data" } },
+    linreg: { label: "Linear regression (one instance)",
+      text: "# one instance (x, y), parameters w and b\nyhat = w * x + b\ne = yhat - y\nloss = e^2",
+      values: { x: 2, y: 3, w: 0.5, b: 0.1 }, roles: { x: "data", y: "data", w: "param", b: "param" } },
+    logreg: { label: "Logistic regression (one instance)",
+      text: "# one instance (x1, x2, y), parameters w1, w2, b\nz = w1 * x1 + w2 * x2 + b\np = sigmoid(z)\nloss = -(y * log(p) + (1 - y) * log(1 - p))",
+      values: { x1: 2, x2: 3, y: 1, w1: 0.4, w2: -0.2, b: 0 }, roles: { x1: "data", x2: "data", y: "data", w1: "param", w2: "param", b: "param" } },
+    nn: { label: "Neural network 2-2-1 (one instance)",
+      text: "# inputs x1, x2, target y; sigmoid hidden units h1, h2 and output yhat\n" +
+        "h1 = sigmoid(w11 * x1 + w12 * x2 + b1)\nh2 = sigmoid(w21 * x1 + w22 * x2 + b2)\n" +
+        "yhat = sigmoid(v1 * h1 + v2 * h2 + c)\ne = yhat - y\nloss = e^2",
+      values: { x1: 2, x2: 3, y: 1, w11: 0.4, w12: -0.2, b1: 0.1, w21: -0.3, w22: 0.5, b2: 0, v1: 0.7, v2: -0.5, c: 0.2 },
+      roles: { x1: "data", x2: "data", y: "data", w11: "param", w12: "param", b1: "param", w21: "param", w22: "param", b2: "param", v1: "param", v2: "param", c: "param" } },
+    empty: { label: "Empty canvas (drag & drop)", text: "", values: {}, roles: {} },
+  };
+  const sel = $("preset");
+  sel.innerHTML = `<option value="" disabled>— your own formula —</option>` +
+    Object.entries(PRESETS).map(([k, p]) => `<option value="${k}">${p.label}</option>`).join("");
+  function loadPreset(key) {
+    const p = PRESETS[key];
+    Object.assign(S.values, p.values); Object.assign(S.roles, p.roles);
+    sel.value = key;
+    $("formula").value = p.text;
+    $("fsrc").textContent = "";
+    if (!p.text) {
+      S.G = newGraph(); S.sel = null; S.hist = [];
+      $("ferr").textContent = "";
+      structureChanged({ formula: false });
+      fitView(); renderLight();
+      return;
+    }
+    buildFromText(p.text);
+  }
+  sel.onchange = () => loadPreset(sel.value);
+
+  // debug / deep links: #preset=nn&all&full
+  function dumpDebug() {
+    if (S.ord.errs.length) return;
+    const out = { output: node(S.ord.output).out, grads: {} };
+    out.values = {};
+    for (const n of S.G.nodes.values()) if (n.type === "input") { out.grads[n.name] = n.grad; out.values[n.name] = n.value; }
+    $("dbg").textContent = JSON.stringify(out) + "\n#FORMULA\n" + graphToFormula() + "\n#CODE\n" + S.codeText;
+    $("dbgT").textContent = S.torchText;
+  }
+  const hp = new URLSearchParams(location.hash.slice(1));
+  S.debug = hp.has("debug");
+  if (hp.has("full")) { S.full = true; $("cFull").checked = true; }
+  if (hp.has("torch")) setCodeTab("torch", false);   // the graph is not loaded yet: the preset load renders
+  if (hp.has("f")) {                       // a formula in the link: #f=h%20%3D%20x*y%0Ao%20%3D%20h%5E2
+    for (const [k, v] of hp) if (k.startsWith("v_") && Number.isFinite(+v)) S.values[k.slice(2)] = +v;
+    $("formula").value = hp.get("f");
+    sel.value = "";
+    buildFromText(hp.get("f"));
+  } else loadPreset(PRESETS[hp.get("preset")] ? hp.get("preset") : "linreg");
+  if (hp.has("all")) { S.k = S.steps.length; S.allShown = true; render(); }
+  else if (hp.has("k")) { S.k = Math.min(S.steps.length, +hp.get("k") || 0); render(); }
+  window.addEventListener("resize", () => { fitView(); renderLight(); });
+})();
+</script>
+</body>
+</html>
