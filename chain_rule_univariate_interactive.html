@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Univariate Chain Rule</title>
+<style>
+  :root {
+    --ink: #111;
+    --muted: #777;
+    --f: #2E9CC0;       /* f box (as in the video) */
+    --g: #F08A00;       /* g box */
+    --comp: #444;       /* the composition */
+    --val: #00A04A;     /* values: green */
+    --grad: #D32F2F;    /* gradients: red */
+    --nudge: #7B1FA2;   /* nudges: purple */
+    --in: #D9D9D9;
+    --hl: #FFF4E5;
+    --panel: #f6f6f6;
+    --math: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Times New Roman", serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1250px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 6px; }
+  .m { font-family: var(--math); }
+  .m i, i { font-family: var(--math); }
+  svg text { font-family: var(--math); }
+  svg#graph { width: 100%; height: auto; display: block; }
+  .cf { color: var(--f); } .cg { color: var(--g); } .cc { color: var(--comp); } .cr { color: var(--grad); } .cv { color: var(--val); } .cn { color: var(--nudge); }
+
+  .controls {
+    display: grid; grid-template-columns: auto 1fr 5em; gap: 10px 12px; align-items: center;
+    background: var(--panel); border-radius: 10px; padding: 12px 16px; margin-top: 8px;
+  }
+  .controls .name { font-family: var(--math); font-size: 1.35rem; font-style: italic; }
+  .controls input[type=number] { width: 100%; font: inherit; padding: 3px 6px; text-align: right; }
+  input[type=range] { width: 100%; }
+  .buttons { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .buttons .lbl { color: var(--muted); font-size: 0.9rem; margin-right: 2px; }
+  button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #bbb; background: #fff; cursor: pointer; }
+  button:hover { background: #eee; }
+  button.fwd { border-color: var(--val); background: #E8F6EE; font-weight: 600; }
+  button.bwd { border-color: var(--grad); background: #FDECEC; font-weight: 600; }
+  button.play { border-color: var(--comp); background: #EFEFEF; font-weight: 600; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  label.check { display: inline-flex; gap: 6px; align-items: center; }
+
+  .plots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 14px; }
+  @media (max-width: 900px) { .plots { grid-template-columns: 1fr; } .controls { grid-template-columns: auto 1fr 4.5em; } }
+  .plots svg { width: 100%; height: auto; display: block; touch-action: none; user-select: none; cursor: ew-resize; }
+  .plots svg text.tick { font-family: system-ui, sans-serif; }
+  .ptitle { font-family: var(--math); font-size: 1.2rem; text-align: center; margin: 0; }
+  .ro { font-family: var(--math); font-size: 1.12rem; margin-top: 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .ro > div { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+  .frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; margin: 0 2px; line-height: 1.12; }
+  .frac > span:first-child { border-bottom: 1.5px solid currentColor; padding: 0 3px; }
+  .frac > span:last-child { padding: 0 3px; }
+
+  .identity { font-family: var(--math); font-size: 1.3rem; background: var(--panel); border-radius: 10px; padding: 10px 16px; margin-top: 14px;
+              display: flex; flex-direction: column; gap: 8px; }
+  .identity .iline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .identity .note { font-family: system-ui, sans-serif; font-size: 0.9rem; color: var(--muted); }
+  .identity .iline.bw { border-top: 1px solid #e0e0e0; padding-top: 8px; }
+  .hint { color: var(--muted); font-size: 0.88rem; margin: 8px 0 0; }
+  .msg { min-height: 1.4em; color: #333; font-size: 0.98rem; margin-top: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>The univariate chain rule: <span class="m"><i>o</i> = sin(<i>x</i>²)</span></h1>
+  <p class="sub">Two nodes in a chain: <span class="cf m"><i>f</i>(<i>x</i>) = <i>x</i>²</span> produces <span class="m cf"><i>h</i></span>,
+    <span class="cg m"><i>g</i>(<i>h</i>) = sin <i>h</i></span> turns it into <span class="m cg"><i>o</i></span>.
+    Drag along any plot to move <span class="m"><i>x</i></span>.</p>
+
+  <svg id="graph" viewBox="0 0 1000 190" aria-label="Computational graph x → f → h → g → o"></svg>
+
+  <div class="controls">
+    <span class="name">x</span>
+    <input id="rx" type="range" min="0" max="2.5" step="0.01">
+    <input id="nx" type="number" min="0" max="2.5" step="0.01">
+    <span class="name cn">Δx</span>
+    <input id="rd" type="range" min="-0.5" max="0.5" step="0.01">
+    <input id="nd" type="number" min="-0.5" max="0.5" step="0.01">
+    <div class="buttons">
+      <button id="bFwd" class="fwd">▶ Forward pass</button>
+      <button id="bBwd" class="bwd">◀ Backward pass</button>
+      <button id="bTrace" class="play">▶ Let x run (trace sin(x²))</button>
+      <button id="bWig">〜 Wiggle Δx</button>
+      <label class="check"><input id="cTan" type="checkbox" checked> tangents</label>
+      <label class="check"><input id="cNud" type="checkbox" checked> nudge triangles</label>
+    </div>
+    <div class="buttons">
+      <span class="lbl">Jump to:</span>
+      <button data-x="0.8">x = 0.8 (start)</button>
+      <button data-x="1.2533">g flat: h = π/2</button>
+      <button data-x="1.7725">g falls: h = π</button>
+      <button data-x="0.1">f flat: x ≈ 0</button>
+      <button data-x="2.45">both steep: x = 2.45</button>
+    </div>
+  </div>
+  <div class="msg" id="msg"></div>
+
+  <div class="plots">
+    <div>
+      <p class="ptitle cf"><i>f</i>(<i>x</i>) = <i>x</i>²</p>
+      <svg id="pF" viewBox="0 0 320 250"></svg>
+      <div class="ro" id="roF"></div>
+    </div>
+    <div>
+      <p class="ptitle cg"><i>g</i>(<i>h</i>) = sin <i>h</i></p>
+      <svg id="pG" viewBox="0 0 320 250"></svg>
+      <div class="ro" id="roG"></div>
+    </div>
+    <div>
+      <p class="ptitle cc"><i>o</i>(<i>x</i>) = <i>g</i>(<i>f</i>(<i>x</i>)) = sin(<i>x</i>²)</p>
+      <svg id="pC" viewBox="0 0 320 250"></svg>
+      <div class="ro" id="roC"></div>
+    </div>
+  </div>
+
+  <div class="identity" id="ident"></div>
+  <p class="hint">Purple: the nudge Δ<i>x</i>, the nudge Δ<i>h</i> it causes at <span class="cf">f</span>'s output — which is the nudge of
+    <span class="cg">g</span>'s input — and the resulting Δ<i>o</i>. Short solid lines: tangents, whose slopes are the derivatives.
+    Shrink Δ<i>x</i> and the finite ratios turn into the derivatives.</p>
+</main>
+
+<script>
+(() => {
+  const f = x => x * x, df = x => 2 * x;
+  const g = Math.sin, dg = Math.cos;
+  const X0 = 0.8, D0 = 0.3;
+  const st = { x: X0, d: D0, show: {}, hlBox: null, tokens: [], busy: false, tan: true, nud: true,
+               trace: null, wiggle: false, phase: 0 };
+
+  const css = getComputedStyle(document.documentElement);
+  const col = v => css.getPropertyValue(v).trim();
+  const C = { f: col("--f"), g: col("--g"), comp: col("--comp"), val: col("--val"), grad: col("--grad"),
+              nudge: col("--nudge"), in: col("--in"), muted: col("--muted") };
+  const fix = (v, p = 2) => !isFinite(v) ? "—" : (Math.abs(v) < 0.5 * 10 ** -p ? 0 : v).toFixed(p).replace("-", "−");
+  const sgn = (v, p = 2) => (v >= 0 ? "+" : "") + fix(v, p);
+  const frac = (a, b, cls = "") => `<span class="frac ${cls}"><span>${a}</span><span>${b}</span></span>`;
+  const dd = (a, b, cls) => frac(`<i>d${a}</i>`, `<i>d${b}</i>`, cls);
+  const DD = (a, b, cls) => frac(`Δ<i>${a}</i>`, `Δ<i>${b}</i>`, cls);
+
+  function calc() {
+    const x = st.x, h = f(x), o = g(h);
+    const x1 = x + st.d, h1 = f(x1), o1 = g(h1);
+    return { x, h, o, x1, h1, o1, dh: h1 - h, dO: o1 - o, sF: df(x), sG: dg(h), sC: dg(h) * df(x) };
+  }
+
+  // ====================================================================== graph strip
+  const svg = document.getElementById("graph");
+  const CY = 80, BH = 54;
+  const P = { x: 60, f: [230, 450], g: [595, 830], end: 970 };
+  const A = { x: [[P.x + 25, CY], [P.f[0], CY]], h: [[P.f[1], CY], [P.g[0], CY]], o: [[P.g[1], CY], [P.end, CY]] };
+  const mid = a => [(a[0][0] + a[1][0]) / 2, CY];
+  const POS = {
+    vx: [mid(A.x)[0] - 22, CY - 20], vh: [mid(A.h)[0], CY - 44], vo: [mid(A.o)[0], CY - 44],
+    gx: [mid(A.x)[0], CY + 24], gh: [mid(A.h)[0], CY + 24], go: [mid(A.o)[0], CY + 24],
+    fc: [(P.f[0] + P.f[1]) / 2, CY], gc: [(P.g[0] + P.g[1]) / 2, CY],
+  };
+  function txt([x, y], s, { fill = "#111", size = 22, anchor = "middle", italic = false, weight = "normal" } = {}) {
+    return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" fill="${fill}" font-size="${size}" text-anchor="${anchor}"
+      dominant-baseline="middle" font-style="${italic ? "italic" : "normal"}" font-weight="${weight}">${s}</text>`;
+  }
+  function arrow([[sx, sy], [ex, ey]]) {
+    const bx = ex - 12;
+    return `<line x1="${sx}" y1="${sy}" x2="${bx}" y2="${ey}" stroke="#111" stroke-width="2.2"/>
+      <polygon points="${ex},${ey} ${bx},${ey - 6} ${bx},${ey + 6}" fill="#111"/>`;
+  }
+  const it = s => `<tspan font-style="italic">${s}</tspan>`;
+
+  function renderGraph() {
+    const c = calc(), sh = st.show;
+    let s = "";
+    for (const k of ["x", "h", "o"]) s += arrow(A[k]);
+    s += `<rect x="${P.x - 25}" y="${CY - 25}" width="50" height="50" fill="${C.in}" stroke="#111" stroke-width="1.5"/>`;
+    s += txt([P.x, CY + 1], "x", { size: 28, italic: true });
+    const box = ([x0, x1], color, label, key) => {
+      const hl = st.hlBox === key;
+      s += `<rect x="${x0}" y="${CY - BH / 2}" width="${x1 - x0}" height="${BH}" fill="${hl ? color + "22" : "#fff"}"
+        stroke="${color}" stroke-width="${hl ? 5 : 3}"/>`;
+      s += txt([(x0 + x1) / 2, CY + 1], label, { size: 25 });
+    };
+    box(P.f, C.f, `${it("f")}(${it("x")}) = ${it("x")}²`, "f");
+    box(P.g, C.g, `${it("g")}(${it("h")}) = sin ${it("h")}`, "g");
+    s += txt([mid(A.h)[0], CY - 17], "h", { fill: C.f, size: 21, italic: true });
+    s += txt([mid(A.o)[0], CY - 17], "o", { fill: C.g, size: 21, italic: true });
+    // local derivatives below the boxes
+    s += txt([POS.fc[0], CY + BH / 2 + 26], `${it("dh")}/${it("dx")} = 2${it("x")} = ${fix(c.sF)}`, { fill: C.f, size: 19 });
+    s += txt([POS.gc[0], CY + BH / 2 + 26], `${it("do")}/${it("dh")} = cos ${it("h")} = ${fix(c.sG)}`, { fill: C.g, size: 19 });
+    // values, nudges, gradients
+    const V = { vx: c.x, vh: c.h, vo: c.o };
+    for (const k in V) if (sh[k]) s += txt(POS[k], fix(V[k]), { fill: C.val, size: 23 });
+    if (sh.vo && st.nud && st.d !== 0) {
+      s += txt([POS.vx[0] + 28, POS.vx[1]], sgn(st.d), { fill: C.nudge, size: 16, anchor: "start" });
+      s += txt([POS.vh[0] + 30, POS.vh[1]], sgn(c.dh), { fill: C.nudge, size: 16, anchor: "start" });
+      s += txt([POS.vo[0] + 30, POS.vo[1]], sgn(c.dO), { fill: C.nudge, size: 16, anchor: "start" });
+    }
+    const G = { gx: c.sC, gh: c.sG, go: 1 };
+    for (const k in G) if (sh[k]) s += txt(POS[k], k === "go" ? "1" : fix(G[k]), { fill: C.grad, size: 23, weight: 600 });
+    if (sh.go) s += txt([POS.go[0] + 14, POS.go[1] + 1], `= ${it("do")}/${it("do")}`, { fill: C.grad, size: 15, anchor: "start" });
+    for (const t of st.tokens) s += `<circle cx="${t.p[0]}" cy="${t.p[1]}" r="8" fill="${t.c}" stroke="#fff" stroke-width="2"/>`;
+    svg.innerHTML = s;
+  }
+
+  // ====================================================================== plots
+  const PW = 320, PH = 250, L = 40, R = 26, T = 22, B = 30;
+  const PLOTS = {
+    pF: { xr: [0, 2.5], yr: [0, 6.5], xt: [0.5, 1, 1.5, 2, 2.5], yt: [1, 2, 3, 4, 5, 6], xl: [1, 2], yl: [2, 4, 6],
+          xName: "x", yName: "h", xCol: "#111", yCol: C.f, curve: f, cCol: C.f, tCol: "#155E75" },
+    pG: { xr: [0, 6.5], yr: [-1.2, 1.2], xt: [1, 2, 3, 4, 5, 6], yt: [-1, -0.5, 0.5, 1], xl: [2, 4, 6], yl: [-1, 1],
+          xName: "h", yName: "o", xCol: C.f, yCol: C.g, curve: g, cCol: C.g, tCol: "#A85A00" },
+    pC: { xr: [0, 2.5], yr: [-1.2, 1.2], xt: [0.5, 1, 1.5, 2, 2.5], yt: [-1, -0.5, 0.5, 1], xl: [1, 2], yl: [-1, 1],
+          xName: "x", yName: "o", xCol: "#111", yCol: C.g, curve: x => g(f(x)), cCol: C.comp, tCol: "#000" },
+  };
+  for (const id in PLOTS) {
+    const p = PLOTS[id];
+    p.sx = v => L + (v - p.xr[0]) / (p.xr[1] - p.xr[0]) * (PW - L - R);
+    p.sy = v => T + (p.yr[1] - v) / (p.yr[1] - p.yr[0]) * (PH - T - B);
+    p.ix = px => p.xr[0] + (px - L) / (PW - L - R) * (p.xr[1] - p.xr[0]);
+  }
+
+  function drawPlot(id, { px, py, slope, nudge, guides, upto }) {
+    const p = PLOTS[id], sx = p.sx, sy = p.sy;
+    const y0 = Math.max(p.yr[0], Math.min(p.yr[1], 0));
+    let s = `<defs><clipPath id="clip${id}"><rect x="${L}" y="${T - 4}" width="${PW - L - R + 4}" height="${PH - T - B + 8}"/></clipPath></defs>`;
+    // axes through the origin (like the video)
+    s += `<line x1="${sx(p.xr[0])}" y1="${sy(y0)}" x2="${sx(p.xr[1])}" y2="${sy(y0)}" stroke="#111" stroke-width="1.5"/>`;
+    s += `<line x1="${sx(p.xr[0])}" y1="${sy(p.yr[0])}" x2="${sx(p.xr[0])}" y2="${sy(p.yr[1])}" stroke="#111" stroke-width="1.5"/>`;
+    for (const v of p.xt) s += `<line x1="${sx(v)}" y1="${sy(y0) - 4}" x2="${sx(v)}" y2="${sy(y0) + 4}" stroke="#111"/>`;
+    for (const v of p.yt) s += `<line x1="${sx(p.xr[0]) - 4}" y1="${sy(v)}" x2="${sx(p.xr[0]) + 4}" y2="${sy(v)}" stroke="#111"/>`;
+    for (const v of p.xl) s += `<text class="tick" x="${sx(v)}" y="${sy(y0) + 17}" font-size="12" text-anchor="middle" fill="#333">${v}</text>`;
+    for (const v of p.yl) s += `<text class="tick" x="${sx(p.xr[0]) - 8}" y="${sy(v) + 4}" font-size="12" text-anchor="end" fill="#333">${String(v).replace("-", "−")}</text>`;
+    s += `<text x="${PW - 6}" y="${sy(y0) + 5}" font-size="18" font-style="italic" text-anchor="end" fill="${p.xCol}">${p.xName}</text>`;
+    s += `<text x="${sx(p.xr[0]) - 4}" y="${T - 8}" font-size="18" font-style="italic" text-anchor="middle" fill="${p.yCol}">${p.yName}</text>`;
+    s += `<g clip-path="url(#clip${id})">`;
+    // curve (possibly traced only up to `upto`)
+    const hi = upto === undefined ? p.xr[1] : Math.max(p.xr[0], Math.min(p.xr[1], upto));
+    const N = 400, pts = [];
+    for (let i = 0; i <= N; i++) {
+      const v = p.xr[0] + (hi - p.xr[0]) * i / N, w = p.curve(v);
+      if (w >= p.yr[0] - 0.5 && w <= p.yr[1] + 0.5) pts.push(`${sx(v).toFixed(1)},${sy(w).toFixed(1)}`);
+    }
+    if (pts.length > 1) s += `<polyline fill="none" stroke="${p.cCol}" stroke-width="3" points="${pts.join(" ")}"/>`;
+    // guides
+    for (const gd of guides) s += `<line x1="${sx(gd[0])}" y1="${sy(gd[1])}" x2="${sx(gd[2])}" y2="${sy(gd[3])}"
+      stroke="${gd[4]}" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+    // tangent (fixed screen length)
+    if (st.tan) {
+      const ux = (PW - L - R) / (p.xr[1] - p.xr[0]), uy = (PH - T - B) / (p.yr[1] - p.yr[0]);
+      let dx = ux, dy = -uy * slope; const n = Math.hypot(dx, dy); dx /= n; dy /= n;
+      const half = 42, cx = sx(px), cy = sy(py);
+      s += `<line x1="${cx - half * dx}" y1="${cy - half * dy}" x2="${cx + half * dx}" y2="${cy + half * dy}" stroke="${p.tCol}" stroke-width="3.5" stroke-linecap="round"/>`;
+    }
+    // nudge triangle
+    if (st.nud && nudge && Math.abs(nudge.x1 - px) > 1e-9) {
+      const { x1, y1, nin, nout } = nudge;
+      s += `<line x1="${sx(px)}" y1="${sy(py)}" x2="${sx(x1)}" y2="${sy(py)}" stroke="${C.nudge}" stroke-width="3.5"/>`;
+      s += `<line x1="${sx(x1)}" y1="${sy(py)}" x2="${sx(x1)}" y2="${sy(y1)}" stroke="${C.nudge}" stroke-width="3.5"/>`;
+      s += `<circle cx="${sx(x1)}" cy="${sy(y1)}" r="4.5" fill="${C.nudge}"/>`;
+      if (Math.abs(sx(x1) - sx(px)) > 14) {
+        const below = (y1 >= py) ? 15 : -7;
+        s += `<text x="${(sx(px) + sx(x1)) / 2}" y="${sy(py) + below}" font-size="15" font-style="italic" text-anchor="middle" fill="${C.nudge}">Δ${nin}</text>`;
+      }
+      if (Math.abs(sy(y1) - sy(py)) > 12) {
+        const right = x1 >= px;
+        s += `<text x="${sx(x1) + (right ? 5 : -5)}" y="${(sy(py) + sy(y1)) / 2 + 5}" font-size="15" font-style="italic"
+          text-anchor="${right ? "start" : "end"}" fill="${C.nudge}">Δ${nout}</text>`;
+      }
+    }
+    s += `<circle cx="${sx(px)}" cy="${sy(py)}" r="5.5" fill="#111"/>`;
+    s += `</g>`;
+    document.getElementById(id).innerHTML = s;
+  }
+
+  function renderPlots() {
+    const c = calc();
+    const yF0 = 0, yG0 = 0;
+    drawPlot("pF", { px: c.x, py: c.h, slope: c.sF, nudge: { x1: c.x1, y1: c.h1, nin: "x", nout: "h" },
+      guides: [[c.x, yF0, c.x, c.h, C.muted], [0, c.h, c.x, c.h, C.f]] });
+    drawPlot("pG", { px: c.h, py: c.o, slope: c.sG, nudge: { x1: c.h1, y1: c.o1, nin: "h", nout: "o" },
+      guides: [[c.h, yG0, c.h, c.o, C.f]] });
+    drawPlot("pC", { px: c.x, py: c.o, slope: c.sC, nudge: { x1: c.x1, y1: c.o1, nin: "x", nout: "o" },
+      guides: [[c.x, 0, c.x, c.o, C.muted]], upto: st.trace === null ? undefined : st.trace });
+
+    const r = (a, b) => b === 0 ? NaN : a / b;
+    const rF = r(c.dh, st.d), rG = r(c.dO, c.dh), rC = r(c.dO, st.d);
+    const fin = (a, b, v) => st.d === 0 ? "" : `<div>${DD(a, b, "cn")} = <span class="cn">${fix(v)}</span></div>`;
+    document.getElementById("roF").innerHTML = fin("h", "x", rF) +
+      `<div class="cf">${dd("h", "x")} = 2<i>x</i> = ${fix(c.sF)}</div>`;
+    document.getElementById("roG").innerHTML = fin("o", "h", rG) +
+      `<div class="cg">${dd("o", "h")} = cos <i>h</i> = ${fix(c.sG)}</div>`;
+    document.getElementById("roC").innerHTML = fin("o", "x", rC) +
+      `<div class="cc">${dd("o", "x")} = cos <i>h</i> · 2<i>x</i> = ${fix(c.sC)}</div>`;
+
+    document.getElementById("ident").innerHTML =
+      (st.d === 0 ? "" :
+      `<div class="iline">${DD("o", "x")} = ${DD("o", "h")} · ${DD("h", "x")} <span>:</span>
+         <span class="cn">${fix(rC)}</span> = <span class="cn">${fix(rG)}</span> · <span class="cn">${fix(rF)}</span>
+         <span class="note">exact for every nudge: the Δ<i>h</i> cancels</span></div>`) +
+      `<div class="iline">${dd("o", "x")} = ${dd("o", "h", "cg")} · ${dd("h", "x", "cf")} <span>:</span>
+         <b>${fix(c.sC)}</b> = <span class="cg">${fix(c.sG)}</span> · <span class="cf">${fix(c.sF)}</span>
+         <span class="note">the limit Δ<i>x</i> → 0: the chain rule, cos(<i>x</i>²) · 2<i>x</i></span></div>`;
+  }
+
+  // ====================================================================== messages for special points
+  function message() {
+    const c = calc(), m = document.getElementById("msg");
+    if (Math.abs(c.sG) < 0.05) m.innerHTML = `<b class="cg">g</b> is flat here (<i>h</i> ≈ π/2 or 3π/2): <i>o</i> is flat too, however steep <span class="cf">f</span> is.`;
+    else if (Math.abs(c.sF) < 0.25) m.innerHTML = `<b class="cf">f</b> is (almost) flat here: <i>o</i> barely moves, whatever <span class="cg">g</span> does.`;
+    else if (c.sG < -0.9) m.innerHTML = `<b class="cg">g</b> falls here: the product is negative, and large because 2<i>x</i> is large.`;
+    else if (c.sC > 3) m.innerHTML = `Both slopes are large: <i>o</i> = sin(<i>x</i>²) changes fast — this is why it oscillates faster and faster.`;
+    else m.innerHTML = `Slope of sin(<i>x</i>²) = slope of <span class="cg">g</span> (at <i>h</i> = <i>x</i>²) × slope of <span class="cf">f</span> (at <i>x</i>).`;
+  }
+
+  function render() { renderGraph(); renderPlots(); message(); sync(); }
+
+  // ====================================================================== animation
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const ease = t => t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+  function tween(ms, fn, easing = ease) {
+    return new Promise(res => {
+      const t0 = performance.now();
+      const step = now => { const t = Math.min(1, (now - t0) / ms); fn(easing(t)); render(); t < 1 ? requestAnimationFrame(step) : res(); };
+      requestAnimationFrame(step);
+    });
+  }
+  async function travel(path, color, ms = 800) {
+    const segs = path.slice(1).map((q, i) => Math.hypot(q[0] - path[i][0], q[1] - path[i][1]));
+    const total = segs.reduce((a, b) => a + b, 0);
+    await tween(ms, t => {
+      let d = t * total, i = 0;
+      while (i < segs.length - 1 && d > segs[i]) { d -= segs[i]; i++; }
+      const u = segs[i] ? Math.min(1, d / segs[i]) : 1;
+      st.tokens = [{ p: [path[i][0] + u * (path[i + 1][0] - path[i][0]), path[i][1] + u * (path[i + 1][1] - path[i][1])], c: color }];
+    });
+    st.tokens = [];
+  }
+  async function flash(box) { st.hlBox = box; render(); await sleep(350); st.hlBox = null; render(); }
+
+  async function forward() {
+    st.busy = true; st.show = {}; render();
+    st.show.vx = true; render(); await sleep(350);
+    await travel([POS.vx, POS.fc], C.val, 600); await flash("f");
+    st.show.vh = true; render(); await sleep(250);
+    await travel([POS.vh, POS.gc], C.val, 600); await flash("g");
+    st.show.vo = true; st.busy = false; render();
+  }
+  async function backward() {
+    st.busy = true;
+    if (!st.show.vo) { st.busy = false; await forward(); st.busy = true; }
+    st.show.gx = st.show.gh = st.show.go = false;
+    st.show.go = true; render(); await sleep(450);
+    await travel([POS.go, POS.gc, POS.gh], C.grad, 900);
+    st.show.gh = true; render(); await sleep(400);
+    await travel([POS.gh, POS.fc, POS.gx], C.grad, 900);
+    st.show.gx = true; st.busy = false; render();
+  }
+  async function traceRun() {
+    st.busy = true; st.wiggle = false;
+    const d = st.d; st.d = 0;
+    await tween(700, t => { st.x = st.x * (1 - t); });
+    st.trace = 0;
+    await tween(6000, t => { st.x = 2.5 * t; st.trace = st.x; }, t => t);
+    st.trace = null; st.d = d;
+    await tween(1200, t => { st.x = 2.5 + (X0 - 2.5) * t; });
+    st.busy = false; syncInputs(); render();
+  }
+
+  // ====================================================================== controls
+  const $ = id => document.getElementById(id);
+  function sync() {
+    $("bFwd").disabled = $("bBwd").disabled = $("bTrace").disabled = st.busy;
+    document.querySelectorAll("button[data-x]").forEach(b => b.disabled = st.busy);
+    syncInputs();
+  }
+  function syncInputs() {
+    if (document.activeElement !== $("nx")) $("nx").value = st.x.toFixed(2);
+    $("rx").value = st.x;
+    if (document.activeElement !== $("nd")) $("nd").value = st.d.toFixed(2);
+    $("rd").value = st.d;
+  }
+  const clampX = v => Math.max(0, Math.min(2.5, v));
+  $("rx").addEventListener("input", () => { if (!st.busy) { st.x = +$("rx").value; render(); } });
+  $("nx").addEventListener("change", () => { if (!st.busy && isFinite(+$("nx").value)) { st.x = clampX(+$("nx").value); render(); } });
+  const setD = v => { st.wiggle = false; $("bWig").textContent = "〜 Wiggle Δx"; st.d = Math.max(-0.5, Math.min(0.5, v)); render(); };
+  $("rd").addEventListener("input", () => setD(+$("rd").value));
+  $("nd").addEventListener("change", () => { if (isFinite(+$("nd").value)) setD(+$("nd").value); });
+  $("bFwd").addEventListener("click", forward);
+  $("bBwd").addEventListener("click", backward);
+  $("bTrace").addEventListener("click", traceRun);
+  $("cTan").addEventListener("change", e => { st.tan = e.target.checked; render(); });
+  $("cNud").addEventListener("change", e => { st.nud = e.target.checked; render(); });
+  document.querySelectorAll("button[data-x]").forEach(b => b.addEventListener("click", async () => {
+    const from = st.x, to = +b.dataset.x;
+    st.busy = true;
+    await tween(900, t => { st.x = from + (to - from) * t; });
+    st.busy = false; render();
+  }));
+
+  // drag along a plot: f and the composition map the pointer to x, g maps it to h = x^2
+  for (const id of ["pF", "pG", "pC"]) {
+    const el = $(id);
+    let drag = false;
+    const move = e => {
+      if (!drag || st.busy) return;
+      const r = el.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * PW;
+      const v = PLOTS[id].ix(px);
+      st.x = clampX(id === "pG" ? Math.sqrt(Math.max(0, v)) : v);
+      render();
+    };
+    el.addEventListener("pointerdown", e => { drag = true; el.setPointerCapture(e.pointerId); move(e); });
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", () => drag = false);
+    el.addEventListener("pointercancel", () => drag = false);
+  }
+
+  // wiggle: the nudge swings back and forth
+  let amp = 0, last = 0;
+  function wiggleLoop(now) {
+    if (!st.wiggle) return;
+    st.phase += (now - last) / 1000 * 2.4; last = now;
+    st.d = +(amp * Math.sin(st.phase)).toFixed(3);
+    render();
+    requestAnimationFrame(wiggleLoop);
+  }
+  $("bWig").addEventListener("click", () => {
+    st.wiggle = !st.wiggle;
+    $("bWig").textContent = st.wiggle ? "■ Stop" : "〜 Wiggle Δx";
+    if (st.wiggle) {
+      amp = Math.abs(st.d) > 0.03 ? Math.abs(st.d) : 0.3;
+      st.phase = 0; last = performance.now();
+      if (!st.show.vo) st.show.vx = st.show.vh = st.show.vo = true;
+      requestAnimationFrame(wiggleLoop);
+    }
+  });
+
+  if (location.hash === "#all") st.show = { vx: true, vh: true, vo: true, gx: true, gh: true, go: true };
+  render();
+})();
+</script>
+</body>
+</html>

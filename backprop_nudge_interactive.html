@@ -1,0 +1,922 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nudge and Watch the Loss</title>
+<style>
+  :root {
+    --ink: #111;
+    --muted: #777;
+    --p: #F57C00;
+    --c0: #1E88E5;
+    --c1: #E53935;
+    --h1: #00897B;
+    --h2: #6D4C41;
+    --up: #B71C1C;
+    --down: #2E7D32;
+    --panel: #f6f6f6;
+    --math: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Times New Roman", serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #fff; color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 1400px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  h2 { font-size: 1.15rem; margin: 22px 0 6px; }
+  h3 { font-size: 1rem; margin: 0 0 6px; }
+  .m { font-family: var(--math); }
+  .m i, .calc i, .name i { font-style: italic; }
+  .pc { color: var(--p); }
+  .c0c { color: var(--c0); }
+  .c1c { color: var(--c1); }
+  .lead { margin: 2px 0 14px; font-size: 1rem; color: #333; max-width: 1050px; line-height: 1.45; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+  .side { position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; padding-right: 4px; }
+  @media (max-width: 1050px) {
+    .layout { grid-template-columns: minmax(0, 1fr); }
+    .side { position: static; max-height: none; overflow: visible; }
+  }
+  .hint { color: var(--muted); font-size: 0.88rem; margin: 4px 0 0; line-height: 1.4; }
+
+  svg { width: 100%; height: auto; display: block; }
+  svg text { font-family: system-ui, sans-serif; }
+  .halo { paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
+
+  .card { background: var(--panel); border-radius: 10px; padding: 12px 14px; margin-top: 12px; }
+  .lossgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px); gap: 14px; align-items: center; }
+  @media (max-width: 640px) { .lossgrid { grid-template-columns: minmax(0, 1fr); } }
+  .lossrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 22px; font-variant-numeric: tabular-nums; }
+  .bigL { font-family: var(--math); font-size: 1.9rem; }
+  .dL { font-size: 1.2rem; font-weight: 700; min-width: 9em; }
+  .calc { font-family: var(--math); font-size: 1.08rem; line-height: 1.8; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .chg { color: var(--p); font-weight: 700; }
+  #lcurve { width: 100%; aspect-ratio: 1.8; display: block; background: #fff; border-radius: 6px; }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 8px; font-size: 0.95rem; }
+  .seg { display: inline-flex; border: 1px solid #bbb; border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; border-right: 1px solid #bbb; padding: 5px 10px; font-variant-numeric: tabular-nums; }
+  .seg button:last-child { border-right: 0; }
+  .seg button.on { background: #222; color: #fff; }
+  button {
+    font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #bbb;
+    background: #fff; cursor: pointer; color: var(--ink);
+  }
+  button:hover { background: #eee; }
+  .seg button.on:hover { background: #222; }
+  select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid #bbb; background: #fff; }
+  label.tog { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .geotoggles { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-top: 16px;
+                padding: 10px 14px; border: 1px solid #ddd; border-radius: 10px; font-size: 0.97rem; }
+  .geotoggles b { margin-right: 4px; }
+
+  .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 560px) { .two { grid-template-columns: minmax(0, 1fr); } }
+  figure { margin: 0; }
+  figure canvas { width: 100%; aspect-ratio: 1; display: block; background: #fff; border-radius: 6px; }
+  figcaption { font-size: 0.88rem; color: #333; margin-top: 4px; line-height: 1.35; }
+  #cPred { max-width: 460px; }
+  #cLand { width: 100%; aspect-ratio: 1.45; display: block; background: #fff; border-radius: 6px; }
+
+  .tablewrap { overflow-x: auto; }
+  table.pt { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.93rem; }
+  .pt th { font-weight: 600; font-size: 0.8rem; color: #555; text-align: right; padding: 4px 5px; border-bottom: 1px solid #ccc; white-space: nowrap; }
+  .pt th:first-child { text-align: left; }
+  .pt td { padding: 2px 5px; text-align: right; white-space: nowrap; }
+  .pt tr.grp td { text-align: left; font-weight: 600; padding-top: 10px; font-size: 0.88rem; border-bottom: 1px solid #e3e3e3; }
+  .pt tr.prow { cursor: pointer; }
+  .pt tr.prow:hover, .pt tr.prow.hover { background: #fff6e8; }
+  .pt tr.prow.act { background: #ffe9cc; }
+  .pt tr.prow.sel td.name { box-shadow: inset 3px 0 0 var(--ink); }
+  .pt td.name { text-align: left; font-family: var(--math); font-size: 1.1rem; }
+  .pt td.name small { font-family: system-ui, sans-serif; font-size: 0.72rem; color: var(--muted); margin-left: 5px; font-style: normal; }
+  .pt td.val { font-weight: 600; min-width: 3.8em; }
+  .pt td.val.moved { color: var(--p); }
+  .nudge { display: inline-flex; gap: 4px; }
+  .nudge button, .stepbtn { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .nudge button { width: 2.2em; padding: 3px 0; font-weight: 700; }
+  button.held { background: var(--p); border-color: var(--p); color: #fff; }
+  button.held:hover { background: var(--p); }
+  .cell { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+  .mini { width: 58px; height: 5px; background: #eee; border-radius: 3px; position: relative; overflow: hidden; }
+  .mini span { position: absolute; top: 0; bottom: 0; }
+  .up { color: var(--up); }
+  .down { color: var(--down); }
+  .none { color: #bbb; }
+  .pred { display: none; }
+  body.showpred .pred { display: table-cell; }
+  .pred { background: #f3f0f8; }
+  th.pred { color: #5e35b1; }
+
+  .stepbox { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 12px; background: var(--panel); border-radius: 10px; padding: 10px 12px; }
+  .stepbox .res { font-variant-numeric: tabular-nums; font-size: 0.93rem; }
+  ul.try { line-height: 1.55; max-width: 1050px; padding-left: 1.2em; }
+  ul.try li { margin-bottom: 4px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Nudge a parameter, watch the loss</h1>
+  <p class="lead">
+    A 2-2-1 network with sigmoid units and one training example: <b class="m">x</b> = (1, −1) lies inside the wedge, so its target is <i class="m">t</i> = 1.
+    The loss is binary cross-entropy, <i class="m">L</i> = −[<i class="m">t</i> log <i class="m">ŷ</i> + (1 − <i class="m">t</i>) log(1 − <i class="m">ŷ</i>)], which here is −log <i class="m">ŷ</i>.
+    Press and hold <b>−</b> or <b>+</b> next to a parameter to move it by <i class="m">ε</i>. The forward pass is recomputed live, and the parameter snaps back when you release.
+  </p>
+
+  <div class="layout">
+    <div>
+      <svg id="net" viewBox="0 0 900 340" aria-label="Network diagram: inputs x1, x2; hidden units h1, h2; output y-hat; loss L"></svg>
+      <p class="hint">Edge labels are the weights (dashed = negative); biases are written next to their unit.
+        While you nudge, the changed parameter turns orange and every node whose value changes shows its <i class="m">Δ</i>.</p>
+
+      <div class="card lossgrid">
+        <div>
+          <div class="lossrow">
+            <span class="bigL"><i>L</i> = <b id="Lval"></b></span>
+            <span class="dL" id="dLval"></span>
+          </div>
+          <div class="calc" id="calc"></div>
+          <p class="hint">original <i class="m">L</i> = <span id="L0val"></span></p>
+        </div>
+        <canvas id="lcurve" aria-label="Plot of the loss −log ŷ against the prediction ŷ"></canvas>
+      </div>
+
+      <div class="geotoggles">
+        <b>Geometry:</b>
+        <label class="tog"><input type="checkbox" id="tUnits"> each unit as a logistic regression</label>
+        <label class="tog"><input type="checkbox" id="tPred2"> prediction over the input plane</label>
+        <label class="tog"><input type="checkbox" id="tLand"> loss landscape</label>
+      </div>
+
+      <div class="card" id="cardUnits" hidden>
+        <div class="toolbar">
+          <h3 style="margin:0">Every unit is a logistic regression</h3>
+          <span class="seg" id="unitSeg">
+            <button data-u="h1">h₁</button><button data-u="h2">h₂</button><button data-u="y">ŷ</button>
+          </span>
+          <label class="tog"><input type="checkbox" id="tFollow" checked> follow the nudged parameter</label>
+        </div>
+        <div class="two">
+          <figure><canvas id="cOwn"></canvas><figcaption id="capOwn"></figcaption></figure>
+          <figure><canvas id="cIn"></canvas><figcaption id="capIn"></figcaption></figure>
+        </div>
+      </div>
+
+      <div class="card" id="cardPred" hidden>
+        <h3>Prediction <i class="m">ŷ</i> over the input plane</h3>
+        <figure><canvas id="cPred"></canvas><figcaption id="capPred"></figcaption></figure>
+      </div>
+
+      <div class="card" id="cardLand" hidden>
+        <h3>Loss landscape: slices through a 9-dimensional surface</h3>
+        <div class="toolbar">
+          <span class="seg" id="landSeg">
+            <button data-m="1d">1 parameter</button><button data-m="2d">2 parameters</button><button data-m="grad">gradient direction</button>
+          </span>
+          <span class="seg" id="dataSeg">
+            <button data-d="one">loss on x</button><button data-d="all">mean loss, all 58 points</button>
+          </span>
+          <span id="pair2" hidden>second parameter <select id="sel2"></select></span>
+        </div>
+        <canvas id="cLand"></canvas>
+        <p class="hint" id="capLand"></p>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="toolbar">
+        <span>nudge size <i class="m">ε</i>:</span>
+        <span class="seg" id="epsSeg">
+          <button data-e="0.1">0.1</button><button data-e="0.5">0.5</button><button data-e="1">1</button><button data-e="2">2</button>
+        </span>
+        <label class="tog"><input type="checkbox" id="tPred"> show what backprop predicts</label>
+      </div>
+      <div class="tablewrap">
+        <table class="pt">
+          <thead><tr>
+            <th>parameter</th><th>value</th><th style="text-align:center">nudge</th>
+            <th>ΔL for −ε</th><th>ΔL for +ε</th>
+            <th class="pred">∂L/∂θ</th><th class="pred">∂L/∂θ · ε</th>
+          </tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div class="toolbar" style="margin-top:10px">
+        <button id="bAll">Nudge all 18 at once (fill table)</button>
+        <button id="bClear">Clear table</button>
+      </div>
+      <div class="stepbox">
+        <button class="stepbtn" id="bStep">Hold: one gradient-descent step</button>
+        <span class="res">all 9 parameters at once: <i class="m">θ</i> ← <i class="m">θ</i> − <i class="m">η</i> ∂<i class="m">L</i>/∂<i class="m">θ</i>, <i class="m">η</i> = 1
+          <br><span id="stepRes" class="hint" style="margin:0"></span></span>
+      </div>
+      <p class="hint">Click a row to choose the parameter for the loss-landscape slice.</p>
+    </div>
+  </div>
+
+  <h2>Things to try</h2>
+  <ul class="try">
+    <li><b>Follow the path.</b> Nudge <i class="m">v</i>₁ and only <i class="m">ŷ</i> and <i class="m">L</i> change.
+      Nudge <i class="m">w</i>₁₁ and the change travels through <i class="m">h</i>₁ to <i class="m">ŷ</i> and then to <i class="m">L</i>.
+      The backward pass walks exactly this path in reverse.</li>
+    <li><b>Rank the parameters.</b> “Nudge all 18 at once” fills the table. The hidden-layer parameters change <i class="m">L</i> less than the output parameters.
+      On the way back the error is multiplied by <i class="m">σ</i>′(±1) ≈ 0.2 and by the outgoing weight: about 0.66 at the output, but only 0.13 and 0.20 at the hidden units.</li>
+    <li><b>Compare −ε and +ε.</b> For <i class="m">ε</i> = 0.1 the two changes are almost exactly opposite, because the loss is locally linear.
+      For <i class="m">ε</i> = 2 the curvature shows.</li>
+    <li><b>Reveal the prediction.</b> Tick “show what backprop predicts”. One backward pass gives all 9 slopes. Nudging needs 18 forward passes for the same information, and is less accurate.</li>
+    <li><b>Look at the geometry.</b> Turn on the logistic-regression view and nudge <i class="m">w</i>₁₁, <i class="m">w</i>₂₁ or <i class="m">b</i>₁. The straight boundary of <i class="m">h</i>₁ turns or shifts.
+      Then look at <i class="m">ŷ</i>: it is a straight-line classifier in hidden space, but its boundary over the input plane bends.</li>
+    <li><b>Slice the landscape.</b> In the 1-parameter view, the dashed tangent has exactly the slope backprop computed.
+      Now nudge a <i>different</i> parameter: the whole slice changes shape, because the 8 frozen parameters define where the slice is taken.</li>
+    <li><b>Take the step.</b> Hold the gradient-step button with the landscape in “gradient direction” mode. All 9 parameters move together along the steepest descent direction.
+      The loss drops from 1.085 to 0.429 and the network now predicts class 1.</li>
+  </ul>
+</main>
+
+<script>
+(() => {
+  // ================= data: same generator and seed as mlp_2d_interactive.html =================
+  function rng(seed) {
+    return () => {
+      seed = (seed + 0x6D2B79F5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const DATA = [];
+  {
+    const R = rng(11);
+    let n0 = 0, n1 = 0;
+    while (n0 < 34 || n1 < 24) {
+      const x = -2.8 + 5.6 * R(), y = -2.8 + 5.6 * R();
+      const d1 = (3 * x - y + 1) / Math.sqrt(10), d2 = (4 * x + 2 * y - 4) / Math.sqrt(20);
+      const inside = d1 > 0 && d2 < 0;
+      const margin = inside ? Math.min(d1, -d2) : Math.max(-d1, d2);
+      if (margin < 0.22) continue;
+      if (inside && n1 < 24) { DATA.push([x, y, 1]); n1++; }
+      else if (!inside && n0 < 34) { DATA.push([x, y, 0]); n0++; }
+    }
+  }
+
+  // ================= model: 2-2-1, sigmoid everywhere, BCE =================
+  const X1 = 1, X2 = -1, T = 1;
+  const P0 = { w11: 1, w21: 0.5, b1: 0.5, w12: 0.5, w22: 1, b2: -0.5,
+               v1: 1, v2: -1.5, c: -1 };
+  const ETA = 1;
+  const sig = z => 1 / (1 + Math.exp(-z));
+  const softplus = z => Math.max(z, 0) + Math.log1p(Math.exp(-Math.abs(z)));
+  const bceZ = (yin, t) => t ? softplus(-yin) : softplus(yin);    // BCE written with the pre-activation (stable)
+
+  function fwd(p, x1, x2) {
+    const h1in = p.w11 * x1 + p.w21 * x2 + p.b1, h2in = p.w12 * x1 + p.w22 * x2 + p.b2;
+    const h1 = sig(h1in), h2 = sig(h2in);
+    const yin = p.v1 * h1 + p.v2 * h2 + p.c;
+    return { h1in, h2in, h1, h2, yin, y: sig(yin) };
+  }
+  const lossOne = p => bceZ(fwd(p, X1, X2).yin, T);
+  function lossAll(p) {
+    let s = 0;
+    for (const [a, b, t] of DATA) {
+      const h1 = sig(p.w11 * a + p.w21 * b + p.b1), h2 = sig(p.w12 * a + p.w22 * b + p.b2);
+      s += bceZ(p.v1 * h1 + p.v2 * h2 + p.c, t);
+    }
+    return s / DATA.length;
+  }
+  function gradAt(p, x1, x2, t) {
+    const f = fwd(p, x1, x2);
+    const dy = f.y - t;                                       // sigmoid + BCE: dL/dy_in = y - t
+    const dh1 = f.h1 * (1 - f.h1) * p.v1 * dy;
+    const dh2 = f.h2 * (1 - f.h2) * p.v2 * dy;
+    return { w11: dh1 * x1, w21: dh1 * x2, b1: dh1, w12: dh2 * x1, w22: dh2 * x2, b2: dh2,
+             v1: dy * f.h1, v2: dy * f.h2, c: dy };
+  }
+  const gradOne = p => gradAt(p, X1, X2, T);
+  function gradAll(p) {
+    const s = Object.fromEntries(KEYS.map(k => [k, 0]));
+    for (const [a, b, t] of DATA) { const g = gradAt(p, a, b, t); for (const k of KEYS) s[k] += g[k] / DATA.length; }
+    return s;
+  }
+
+  // ================= parameter metadata =================
+  const GROUPS = [
+    { title: "Hidden unit h₁ = σ(w₁₁x₁ + w₂₁x₂ + b₁)", col: "--h1", keys: ["w11", "w21", "b1"] },
+    { title: "Hidden unit h₂ = σ(w₁₂x₁ + w₂₂x₂ + b₂)", col: "--h2", keys: ["w12", "w22", "b2"] },
+    { title: "Output ŷ = σ(v₁h₁ + v₂h₂ + c)", col: "--p", keys: ["v1", "v2", "c"] },
+  ];
+  const KEYS = GROUPS.flatMap(g => g.keys);
+  const INFO = {
+    w11: ["x1", "h1"], w21: ["x2", "h1"], b1: [null, "h1"], w12: ["x1", "h2"], w22: ["x2", "h2"], b2: [null, "h2"],
+    v1: ["h1", "y"], v2: ["h2", "y"], c: [null, "y"],
+  };
+  const SUBS = "₀₁₂₃₄₅₆₇₈₉";
+  const sub = s => s.replace(/[0-9]/g, c => SUBS[+c]).replace(/^y$/, "ŷ");
+  const html = k => `<i>${k[0]}</i>${k.length > 1 ? `<sub>${k.slice(1)}</sub>` : ""}`;
+  const conn = k => INFO[k][0] ? `${sub(INFO[k][0])} → ${sub(INFO[k][1])}` : `bias of ${sub(INFO[k][1])}`;
+
+  const F0 = fwd(P0, X1, X2), L0 = lossOne(P0), G0 = gradOne(P0);
+  const PSTEP = Object.fromEntries(KEYS.map(k => [k, P0[k] - ETA * G0[k]]));
+
+  // ================= formatting =================
+  const MINUS = "−";
+  const f = (v, d = 4) => { const s = Math.abs(v).toFixed(d); return (v < 0 && +s !== 0 ? MINUS : "") + s; };
+  const fs = (v, d = 4) => { const s = Math.abs(v).toFixed(d); return (+s === 0 ? "±" : v < 0 ? MINUS : "+") + s; };
+
+  // ================= state =================
+  let eps = 0.5, cur = { ...P0 }, active = null, hover = null, meas = {}, stepMeasured = false;
+  let selKey = "w11", selKey2 = "v1", unitSel = "h1", landMode = "1d", dataMode = "one";
+
+  const css = getComputedStyle(document.documentElement);
+  const C = n => css.getPropertyValue(n).trim();
+  const NODECOL = { x1: "#9e9e9e", x2: "#9e9e9e", h1: C("--h1"), h2: C("--h2"), y: C("--p"), L: C("--ink") };
+
+  // ================= SVG network =================
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.getElementById("net");
+  const el = (tag, attrs, parent = svg) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [a, v] of Object.entries(attrs)) e.setAttribute(a, v);
+    parent.appendChild(e); return e;
+  };
+  const R = 30;
+  const NODES = {
+    x1: { x: 60, y: 80, label: "x₁" }, x2: { x: 60, y: 260, label: "x₂" },
+    h1: { x: 330, y: 80, label: "h₁" }, h2: { x: 330, y: 260, label: "h₂" },
+    y: { x: 610, y: 170, label: "ŷ" }, L: { x: 830, y: 170, label: "L" },
+  };
+  const gEdges = el("g", {}), gNodes = el("g", {}), gLabels = el("g", {});
+  el("line", { x1: NODES.y.x, y1: NODES.y.y, x2: NODES.L.x, y2: NODES.L.y, stroke: "#bbb", "stroke-width": 1.5 }, gEdges);
+  el("text", { x: 720, y: 160, "text-anchor": "middle", "font-size": 13, fill: "#666", class: "halo" }, gLabels).textContent = "t = 1";
+  const edgeEl = {}, labelEl = {}, labelBg = {};
+  for (const k of KEYS) {
+    const [from, to] = INFO[k];
+    const b = NODES[to];
+    if (from) {
+      const a = NODES[from];
+      edgeEl[k] = el("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: C("--ink"), "stroke-width": 1.6 }, gEdges);
+      const fr = (a.y === b.y || to === "y") ? 0.5 : 0.27;
+      const lx = a.x + fr * (b.x - a.x), ly = a.y + fr * (b.y - a.y);
+      labelBg[k] = el("rect", { fill: "#fff", rx: 3 }, gLabels);
+      labelEl[k] = el("text", { x: lx, y: ly + 5, "text-anchor": "middle", "font-size": 14 }, gLabels);
+    } else {
+      const top = b.y <= 170;
+      labelEl[k] = el("text", { x: b.x, y: top ? b.y - R - 10 : b.y + R + 21, "text-anchor": "middle",
+                                "font-size": 14, fill: "#555", class: "halo" }, gLabels);
+    }
+  }
+  const nodeEl = {};
+  for (const [n, dd] of Object.entries(NODES)) {
+    const circ = el("circle", { cx: dd.x, cy: dd.y, r: R, fill: "#fff", stroke: NODECOL[n], "stroke-width": 3 }, gNodes);
+    const tint = el("circle", { cx: dd.x, cy: dd.y, r: R - 1.5, fill: NODECOL[n], "fill-opacity": 0 }, gNodes);
+    el("text", { x: dd.x, y: dd.y - 4, "text-anchor": "middle", "font-size": 15, "font-style": "italic" }, gNodes).textContent = dd.label;
+    const val = el("text", { x: dd.x, y: dd.y + 15, "text-anchor": "middle", "font-size": 13, "font-weight": 600 }, gNodes);
+    let pos;
+    if (n === "L") pos = { x: dd.x, y: dd.y + R + 22, a: "middle" };
+    else if (n === "y") pos = { x: dd.x, y: dd.y + R + 22, a: "middle" };
+    else pos = { x: dd.x + R + 10, y: dd.y < 170 ? dd.y - R + 2 : dd.y + R + 10, a: "start" };
+    const dl = el("text", { x: pos.x, y: pos.y, "text-anchor": pos.a, "font-size": 13, "font-weight": 700, class: "halo" }, gLabels);
+    nodeEl[n] = { circ, tint, val, dl };
+  }
+  nodeEl.x1.val.textContent = f(X1, 0); nodeEl.x2.val.textContent = f(X2, 0);
+
+  // ================= table =================
+  const tbody = document.getElementById("tbody");
+  const rowEl = {};
+  const sel2 = document.getElementById("sel2");
+  for (const g of GROUPS) {
+    const tr = document.createElement("tr"); tr.className = "grp";
+    tr.innerHTML = `<td colspan="7" style="color:${C(g.col)}">${g.title}</td>`;
+    tbody.appendChild(tr);
+    for (const k of g.keys) {
+      const r = document.createElement("tr"); r.className = "prow";
+      r.innerHTML = `
+        <td class="name">${html(k)}<small>${conn(k)}</small></td>
+        <td class="val"></td>
+        <td><span class="nudge">
+          <button data-k="${k}" data-s="-1" aria-label="nudge ${k} down by epsilon">−</button>
+          <button data-k="${k}" data-s="1" aria-label="nudge ${k} up by epsilon">+</button></span></td>
+        <td class="mm"></td><td class="mp"></td>
+        <td class="pred g"></td><td class="pred gd"></td>`;
+      r.addEventListener("mouseenter", () => { hover = k; render(); });
+      r.addEventListener("mouseleave", () => { hover = null; render(); });
+      r.addEventListener("click", e => { if (!e.target.closest("button")) selectParam(k); });
+      tbody.appendChild(r);
+      rowEl[k] = { tr: r, val: r.querySelector(".val"), mm: r.querySelector(".mm"), mp: r.querySelector(".mp"),
+                   g: r.querySelector(".g"), gd: r.querySelector(".gd") };
+      const o = document.createElement("option"); o.value = k; o.textContent = sub(k); sel2.appendChild(o);
+    }
+  }
+  sel2.value = selKey2;
+  sel2.addEventListener("change", () => { selKey2 = sel2.value; landCache = null; render(); });
+  function selectParam(k) {
+    if (k === selKey) return;
+    selKey = k;
+    if (selKey2 === selKey) { selKey2 = selKey === "v1" ? "w11" : "v1"; sel2.value = selKey2; }
+    landCache = null; render();
+  }
+
+  // ================= animation & press-and-hold =================
+  let anim = null;
+  function goTo(target, dur, done) { anim = { from: { ...cur }, to: target, t0: performance.now(), dur, done }; requestAnimationFrame(tick); }
+  function tick(now) {
+    if (!anim) return;
+    const u = Math.min(1, (now - anim.t0) / anim.dur), e = 1 - Math.pow(1 - u, 3);
+    for (const k of KEYS) cur[k] = anim.from[k] + e * (anim.to[k] - anim.from[k]);
+    render();
+    if (u < 1) requestAnimationFrame(tick);
+    else { const d = anim.done; anim = null; if (d) d(); render(); }
+  }
+  const MIN_SHOW = 700;
+  let pressT = 0, heldBtn = null, relTimer = null;
+  function press(action, btn) {
+    clearTimeout(relTimer);
+    if (heldBtn) heldBtn.classList.remove("held");
+    heldBtn = btn; btn.classList.add("held");
+    pressT = performance.now();
+    active = action;
+    let target;
+    if (action.kind === "param") {
+      target = { ...P0, [action.key]: P0[action.key] + action.sgn * eps };
+      meas[action.key] = meas[action.key] || {};
+      meas[action.key][action.sgn > 0 ? "plus" : "minus"] = lossOne(target) - L0;
+      if (document.getElementById("tFollow").checked) setUnit(INFO[action.key][1]);
+    } else {
+      target = { ...PSTEP }; stepMeasured = true;
+    }
+    goTo(target, 160);
+  }
+  function release(btn) {
+    if (!heldBtn || btn !== heldBtn) return;
+    clearTimeout(relTimer);
+    const wait = Math.max(0, MIN_SHOW - (performance.now() - pressT));
+    relTimer = setTimeout(() => {
+      if (!heldBtn) return;
+      heldBtn.classList.remove("held"); heldBtn = null;
+      goTo({ ...P0 }, 420, () => { active = null; });
+    }, wait);
+  }
+  function bindHold(btn, actionFn) {
+    btn.addEventListener("pointerdown", e => {
+      if (e.button !== 0) return;
+      e.preventDefault(); btn.setPointerCapture(e.pointerId); press(actionFn(), btn);
+    });
+    for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) btn.addEventListener(ev, () => release(btn));
+    btn.addEventListener("keydown", e => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); press(actionFn(), btn); } });
+    btn.addEventListener("keyup", e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); release(btn); } });
+    btn.addEventListener("contextmenu", e => e.preventDefault());
+  }
+  document.querySelectorAll(".nudge button").forEach(b => bindHold(b, () => ({ kind: "param", key: b.dataset.k, sgn: +b.dataset.s })));
+  bindHold(document.getElementById("bStep"), () => ({ kind: "step" }));
+
+  // ================= controls =================
+  function segInit(id, attr, initial, onPick) {
+    const btns = document.querySelectorAll(`#${id} button`);
+    const set = v => btns.forEach(b => b.classList.toggle("on", b.dataset[attr] === String(v)));
+    btns.forEach(b => b.addEventListener("click", () => { set(b.dataset[attr]); onPick(b.dataset[attr]); render(); }));
+    set(initial);
+    return set;
+  }
+  segInit("epsSeg", "e", "0.5", v => { eps = +v; meas = {}; });
+  const setUnitSeg = segInit("unitSeg", "u", "h1", v => { unitSel = v; });
+  function setUnit(u) { unitSel = u; setUnitSeg(u); }
+  segInit("landSeg", "m", "1d", v => { landMode = v; landCache = null; });
+  segInit("dataSeg", "d", "one", v => { dataMode = v; landCache = null; });
+  document.getElementById("tPred").addEventListener("change", e => { document.body.classList.toggle("showpred", e.target.checked); render(); });
+  for (const [t, c] of [["tUnits", "cardUnits"], ["tPred2", "cardPred"], ["tLand", "cardLand"]])
+    document.getElementById(t).addEventListener("change", e => { document.getElementById(c).hidden = !e.target.checked; render(); });
+  document.getElementById("bAll").addEventListener("click", () => {
+    for (const k of KEYS) meas[k] = {
+      minus: lossOne({ ...P0, [k]: P0[k] - eps }) - L0,
+      plus: lossOne({ ...P0, [k]: P0[k] + eps }) - L0,
+    };
+    render();
+  });
+  document.getElementById("bClear").addEventListener("click", () => { meas = {}; stepMeasured = false; render(); });
+
+  // ================= canvas helpers =================
+  function prep(cv) {
+    const r = cv.getBoundingClientRect();
+    if (r.width < 10) return null;
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, r.width, r.height);
+    return { ctx, W: r.width, H: r.height };
+  }
+  function frame(c, dom, pad = { l: 40, r: 10, t: 10, b: 34 }) {
+    const pw = c.W - pad.l - pad.r, ph = c.H - pad.t - pad.b;
+    return { ...c, dom, pad, pw, ph,
+      X: a => pad.l + (a - dom.a0) / (dom.a1 - dom.a0) * pw,
+      Y: b => pad.t + ph - (b - dom.b0) / (dom.b1 - dom.b0) * ph };
+  }
+  const hexRGB = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const lerp3 = (a, b, t) => [0, 1, 2].map(i => a[i] + (b[i] - a[i]) * t);
+  const VIR = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]];
+  function viridis(t) {
+    t = Math.max(0, Math.min(1, t)) * (VIR.length - 1);
+    const i = Math.min(VIR.length - 2, Math.floor(t));
+    return lerp3(VIR[i], VIR[i + 1], t - i);
+  }
+  const WHITE = [255, 255, 255];
+  const unitMap = col => { const rgb = hexRGB(col); return v => lerp3(WHITE, rgb, 0.08 + 0.7 * v); };
+  const C0RGB = hexRGB(C("--c0")), C1RGB = hexRGB(C("--c1"));
+  const predMap = v => v < 0.5 ? lerp3(C0RGB, WHITE, 0.45 + 0.55 * (v / 0.5)) : lerp3(WHITE, C1RGB, 0.55 * (v - 0.5) / 0.5);
+
+  const NG = 72;
+  // sample fn on an NG x NG grid at cell centres; index j*NG + i (i along a, j along b)
+  function sample(fn, dom, n = NG) {
+    const v = new Float32Array(n * n);
+    for (let j = 0; j < n; j++) {
+      const b = dom.b0 + (j + 0.5) * (dom.b1 - dom.b0) / n;
+      for (let i = 0; i < n; i++) v[j * n + i] = fn(dom.a0 + (i + 0.5) * (dom.a1 - dom.a0) / n, b);
+    }
+    return v;
+  }
+  const off = document.createElement("canvas");
+  function drawField(F, vals, cmap, n = NG) {
+    off.width = n; off.height = n;
+    const octx = off.getContext("2d"), img = octx.createImageData(n, n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const c = cmap(vals[j * n + i]), o = ((n - 1 - j) * n + i) * 4;
+      img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
+    }
+    octx.putImageData(img, 0, 0);
+    F.ctx.imageSmoothingEnabled = true;
+    F.ctx.drawImage(off, F.pad.l, F.pad.t, F.pw, F.ph);
+  }
+  // marching squares on the sampled grid
+  function contour(F, vals, level, style, n = NG) {
+    const { dom, ctx } = F;
+    const ga = i => dom.a0 + (i + 0.5) * (dom.a1 - dom.a0) / n, gb = j => dom.b0 + (j + 0.5) * (dom.b1 - dom.b0) / n;
+    ctx.save(); ctx.strokeStyle = style.color; ctx.lineWidth = style.width; ctx.setLineDash(style.dash || []);
+    ctx.beginPath();
+    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+      const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], pts = [];
+      for (let k = 0; k < 4; k++) {
+        const [ai, aj] = c[k], [bi, bj] = c[(k + 1) % 4];
+        const fa = vals[aj * n + ai] - level, fb = vals[bj * n + bi] - level;
+        if ((fa < 0) !== (fb < 0)) {
+          const t = fa / (fa - fb);
+          pts.push([ga(ai + t * (bi - ai)), gb(aj + t * (bj - aj))]);
+        }
+      }
+      for (let k = 0; k + 1 < pts.length; k += 2) {
+        ctx.moveTo(F.X(pts[k][0]), F.Y(pts[k][1])); ctx.lineTo(F.X(pts[k + 1][0]), F.Y(pts[k + 1][1]));
+      }
+    }
+    ctx.stroke(); ctx.restore();
+  }
+  function axes(F, xl, yl, ticks = 3) {
+    const { ctx, dom } = F;
+    ctx.save();
+    ctx.strokeStyle = "#999"; ctx.lineWidth = 1; ctx.strokeRect(F.pad.l, F.pad.t, F.pw, F.ph);
+    ctx.fillStyle = "#555"; ctx.font = "11px system-ui, sans-serif";
+    const fmt = v => { const r = Math.round(v * 100) / 100; return (r < 0 ? MINUS : "") + Math.abs(r); };
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    for (let i = 0; i < ticks; i++) { const a = dom.a0 + i * (dom.a1 - dom.a0) / (ticks - 1); ctx.fillText(fmt(a), F.X(a), F.pad.t + F.ph + 3); }
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    for (let i = 0; i < ticks; i++) { const b = dom.b0 + i * (dom.b1 - dom.b0) / (ticks - 1); ctx.fillText(fmt(b), F.pad.l - 4, F.Y(b)); }
+    ctx.font = "italic 13px Cambria Math, Times New Roman, serif"; ctx.fillStyle = "#222";
+    ctx.textAlign = "center"; ctx.textBaseline = "bottom"; ctx.fillText(xl, F.pad.l + F.pw / 2, F.H - 1);
+    ctx.save(); ctx.translate(11, F.pad.t + F.ph / 2); ctx.rotate(-Math.PI / 2); ctx.textBaseline = "middle"; ctx.fillText(yl, 0, 0); ctx.restore();
+    ctx.restore();
+  }
+  function clipPlot(F) { F.ctx.save(); F.ctx.beginPath(); F.ctx.rect(F.pad.l, F.pad.t, F.pw, F.ph); F.ctx.clip(); }
+  function dots(F, pts, ring) {
+    const { ctx } = F;
+    for (const [a, b, c, wrong] of pts) {
+      ctx.beginPath(); ctx.arc(F.X(a), F.Y(b), 3.6, 0, 2 * Math.PI);
+      ctx.fillStyle = c ? C("--c1") : C("--c0"); ctx.fill();
+      ctx.lineWidth = 1; ctx.strokeStyle = "#fff"; ctx.stroke();
+      if (ring && wrong) { ctx.beginPath(); ctx.arc(F.X(a), F.Y(b), 7, 0, 2 * Math.PI); ctx.lineWidth = 1.6; ctx.strokeStyle = "#111"; ctx.stroke(); }
+    }
+  }
+  function star(F, a, b, r = 9, fill = C("--c1")) {
+    const { ctx } = F, cx = F.X(a), cy = F.Y(b);
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rr = i % 2 ? r * 0.45 : r, an = -Math.PI / 2 + i * Math.PI / 5;
+      ctx.lineTo(cx + rr * Math.cos(an), cy + rr * Math.sin(an));
+    }
+    ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = "#111"; ctx.stroke();
+  }
+  function dot(F, a, b, opts = {}) {
+    const { ctx } = F;
+    ctx.beginPath(); ctx.arc(F.X(a), F.Y(b), opts.r || 6, 0, 2 * Math.PI);
+    if (opts.fill) { ctx.fillStyle = opts.fill; ctx.fill(); }
+    ctx.lineWidth = opts.lw || 2; ctx.strokeStyle = opts.stroke || "#111"; ctx.stroke();
+  }
+  function arrow(F, a0, b0, a1, b1, color, label) {
+    const { ctx } = F, x0 = F.X(a0), y0 = F.Y(b0), x1 = F.X(a1), y1 = F.Y(b1);
+    const an = Math.atan2(y1 - y0, x1 - x0);
+    ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x1, y1);
+    ctx.lineTo(x1 - 10 * Math.cos(an - 0.4), y1 - 10 * Math.sin(an - 0.4));
+    ctx.lineTo(x1 - 10 * Math.cos(an + 0.4), y1 - 10 * Math.sin(an + 0.4)); ctx.closePath(); ctx.fill();
+    if (label) { ctx.font = "12px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "bottom"; ctx.fillText(label, x1 + 4, y1 - 4); }
+    ctx.restore();
+  }
+  function note(F, text, color = "#222") {
+    const { ctx } = F;
+    ctx.save(); ctx.font = "12px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "top";
+    const w = ctx.measureText(text).width;
+    ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.fillRect(F.pad.l + 4, F.pad.t + 4, w + 8, 18);
+    ctx.fillStyle = color; ctx.fillText(text, F.pad.l + 8, F.pad.t + 7); ctx.restore();
+  }
+
+  // ================= geometry: units =================
+  const XDOM = { a0: -3, a1: 3, b0: -3, b1: 3 }, UDOM = { a0: 0, a1: 1, b0: 0, b1: 1 };
+  // "1.18·h₁ − 0.93·h₂ − 0.25"
+  const lin = (w1, n1, w2, n2, b) => `${f(w1, 2)}·${n1} ${w2 < 0 ? MINUS : "+"} ${f(Math.abs(w2), 2)}·${n2} ${b < 0 ? MINUS : "+"} ${f(Math.abs(b), 2)}`;
+  const UNIT = {
+    h1: { col: "--h1", name: "h₁", inputs: ["x₁", "x₂"], own: (p, a, b) => sig(p.w11 * a + p.w21 * b + p.b1), space: "x",
+          formula: p => `h₁ = σ(${lin(p.w11, "x₁", p.w21, "x₂", p.b1)})` },
+    h2: { col: "--h2", name: "h₂", inputs: ["x₁", "x₂"], own: (p, a, b) => sig(p.w12 * a + p.w22 * b + p.b2), space: "x",
+          formula: p => `h₂ = σ(${lin(p.w12, "x₁", p.w22, "x₂", p.b2)})` },
+    y: { col: "--p", name: "ŷ", inputs: ["h₁", "h₂"], own: (p, a, b) => sig(p.v1 * a + p.v2 * b + p.c), space: "h",
+         formula: p => `ŷ = σ(${lin(p.v1, "h₁", p.v2, "h₂", p.c)})` },
+  };
+  const mapPoint = (p, a, b, space) => {
+    if (space === "x") return [a, b];
+    const r = fwd(p, a, b);
+    return [r.h1, r.h2];
+  };
+  function drawUnits() {
+    const U = UNIT[unitSel], p = cur, cmap = unitMap(C(U.col));
+    // over its own inputs
+    const c1 = prep(document.getElementById("cOwn"));
+    if (c1) {
+      const dom = U.space === "x" ? XDOM : UDOM;
+      const F = frame(c1, dom), vals = sample((a, b) => U.own(p, a, b), dom);
+      drawField(F, vals, cmap); contour(F, vals, 0.5, { color: "#111", width: 2.2 });
+      clipPlot(F);
+      dots(F, DATA.map(([a, b, c]) => [...mapPoint(p, a, b, U.space), c]));
+      star(F, ...mapPoint(p, X1, X2, U.space));
+      F.ctx.restore();
+      axes(F, U.inputs[0], U.inputs[1]);
+    }
+    // over the input plane
+    const c2 = prep(document.getElementById("cIn"));
+    if (c2) {
+      const F = frame(c2, XDOM);
+      const vals = sample((a, b) => { const r = fwd(p, a, b); return unitSel === "y" ? r.y : r[unitSel]; }, XDOM);
+      drawField(F, vals, cmap); contour(F, vals, 0.5, { color: "#111", width: 2.2 });
+      clipPlot(F); dots(F, DATA); star(F, X1, X2); F.ctx.restore();
+      axes(F, "x₁", "x₂");
+    }
+    const own = U.space === "x" ? "the input plane" : "hidden space (h₁, h₂)";
+    document.getElementById("capOwn").innerHTML =
+      `<b>${U.name} over its own inputs</b>, ${own}: <span class="m">${U.formula(p)}</span>. Shade = activation, black = 0.5 line, which is <b>always straight</b>. The dots are the data points as this unit sees them.`;
+    document.getElementById("capIn").innerHTML = U.space === "x"
+      ? `<b>${U.name} over the input plane</b>: the same picture, since layer 1 sees the inputs directly.`
+      : `<b>${U.name} over the input plane</b>: combining two logistic regressions <b>bends</b> the 0.5 line
+         (if ŷ never reaches 0.5, there is no line: the network predicts class 0 everywhere).`;
+  }
+
+  // ================= geometry: prediction =================
+  function drawPred() {
+    const c = prep(document.getElementById("cPred"));
+    if (!c) return;
+    const F = frame(c, XDOM), p = cur;
+    const vals = sample((a, b) => fwd(p, a, b).y, XDOM);
+    drawField(F, vals, predMap); contour(F, vals, 0.5, { color: "#111", width: 2.5 });
+    let correct = 0;
+    const pts = DATA.map(([a, b, t]) => { const ok = (fwd(p, a, b).y > 0.5) === (t === 1); correct += ok; return [a, b, t, !ok]; });
+    clipPlot(F); dots(F, pts, true); star(F, X1, X2, 10); F.ctx.restore();
+    axes(F, "x₁", "x₂");
+    const ys = fwd(p, X1, X2).y;
+    document.getElementById("capPred").innerHTML =
+      `Red = class 1 (ŷ &gt; 0.5), blue = class 0; black line: ŷ = 0.5. Ringed points are misclassified.
+       Accuracy <b>${correct}/${DATA.length}</b>; at the star ŷ = <b>${f(ys, 3)}</b> (target 1).`;
+  }
+
+  // ================= geometry: loss landscape =================
+  const vecOf = p => KEYS.map(k => p[k]);
+  const parOf = v => Object.fromEntries(KEYS.map((k, i) => [k, v[i]]));
+  const lossFn = () => dataMode === "one" ? lossOne : lossAll;
+  const gradFn = () => dataMode === "one" ? gradOne : gradAll;
+  // fixed random direction (seeded), made orthogonal to the gradient when used
+  const RDIR = (() => { const r = rng(7); return KEYS.map(() => Math.sqrt(-2 * Math.log(r() + 1e-12)) * Math.cos(2 * Math.PI * r())); })();
+  const dotv = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
+  let landCache = null;
+  function landSlice() {
+    const key = [landMode, dataMode, selKey, selKey2].join("|");
+    if (landCache && landCache.key === key) return landCache;
+    const Lf = lossFn(), n = 64;
+    let res;
+    if (landMode === "2d") {
+      const dom = { a0: P0[selKey] - 3, a1: P0[selKey] + 3, b0: P0[selKey2] - 3, b1: P0[selKey2] + 3 };
+      const q = { ...P0 };
+      const vals = sample((a, b) => { q[selKey] = a; q[selKey2] = b; return Lf(q); }, dom, n);
+      res = { dom, vals, n };
+    } else if (landMode === "grad") {
+      const g = vecOf(gradFn()(P0)), gn = Math.sqrt(dotv(g, g));
+      const d1 = g.map(x => -x / gn);
+      let d2 = RDIR.slice(); const pr = dotv(d2, d1); d2 = d2.map((x, i) => x - pr * d1[i]);
+      const n2 = Math.sqrt(dotv(d2, d2)); d2 = d2.map(x => x / n2);
+      const v0 = vecOf(P0), span = 3;
+      const dom = { a0: -span, a1: span, b0: -span, b1: span };
+      const vals = sample((a, b) => Lf(parOf(v0.map((x, i) => x + a * d1[i] + b * d2[i]))), dom, n);
+      res = { dom, vals, n, d1, d2, gn };
+    } else {
+      // 1D: fixed axis limits from the slice through P0
+      const q = { ...P0 }, xs = [];
+      let mx = 0;
+      for (let i = 0; i <= 120; i++) { q[selKey] = P0[selKey] - 3 + i * 0.05; mx = Math.max(mx, Lf(q)); }
+      res = { ymax: Math.max(mx * 1.15, 0.2) };
+    }
+    let lo = Infinity, hi = -Infinity;
+    if (res.vals) for (const v of res.vals) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    landCache = { key, lo, hi, ...res };
+    return landCache;
+  }
+  function drawLand() {
+    const c = prep(document.getElementById("cLand"));
+    if (!c) return;
+    const S = landSlice(), Lf = lossFn(), name = sub(selKey), name2 = sub(selKey2);
+    const lossName = dataMode === "one" ? "L on x" : "mean L";
+    const cap = document.getElementById("capLand");
+    document.getElementById("pair2").hidden = landMode !== "2d";
+    if (landMode === "1d") {
+      const dom = { a0: P0[selKey] - 3, a1: P0[selKey] + 3, b0: 0, b1: S.ymax };
+      const F = frame(c, dom, { l: 44, r: 12, t: 10, b: 34 });
+      const { ctx } = F;
+      const curve = (base, color, width, dash) => {
+        const q = { ...base };
+        ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []); ctx.beginPath();
+        for (let i = 0; i <= 240; i++) { const a = dom.a0 + i * 6 / 240; q[selKey] = a; const L = Lf(q); i ? ctx.lineTo(F.X(a), F.Y(L)) : ctx.moveTo(F.X(a), F.Y(L)); }
+        ctx.stroke(); ctx.restore();
+      };
+      clipPlot(F);
+      // ±ε band around the original value
+      ctx.fillStyle = "rgba(245,124,0,0.10)";
+      ctx.fillRect(F.X(P0[selKey] - eps), F.pad.t, F.X(P0[selKey] + eps) - F.X(P0[selKey] - eps), F.ph);
+      const others = KEYS.some(k => k !== selKey && Math.abs(cur[k] - P0[k]) > 1e-9);
+      if (others) curve(P0, "#bbb", 1.5, [5, 4]);
+      curve(cur, C("--ink"), 2.4);
+      const Lc = Lf(cur), slope = gradFn()(cur)[selKey], a = cur[selKey];
+      ctx.save(); ctx.strokeStyle = "#5e35b1"; ctx.lineWidth = 1.8; ctx.setLineDash([6, 4]); ctx.beginPath();
+      ctx.moveTo(F.X(a - 1.2), F.Y(Lc - 1.2 * slope)); ctx.lineTo(F.X(a + 1.2), F.Y(Lc + 1.2 * slope)); ctx.stroke(); ctx.restore();
+      dot(F, P0[selKey], Lf({ ...P0 }), { r: 5, stroke: "#777", lw: 1.5 });
+      dot(F, a, Lc, { r: 6, fill: C("--p"), stroke: "#111" });
+      ctx.restore();
+      axes(F, name, lossName, 5);
+      note(F, `slope ∂L/∂${name} = ${fs(slope, 4)} (backprop)`, "#5e35b1");
+      cap.innerHTML = `<b>1D slice</b>: ${lossName} as a function of <span class="m">${name}</span>, with the other 8 parameters frozen at their current values.
+        The dashed purple tangent has exactly the slope that backprop computes. The orange band is the nudge range ±ε.
+        ${others ? "<b>Another parameter is nudged right now</b>, so the slice itself has changed; the dashed grey curve is the original slice." : "Nudge a <i>different</i> parameter and watch the slice change shape."}
+        Click a table row to slice along another parameter.`;
+    } else {
+      const F = frame(c, S.dom, { l: 44, r: 12, t: 10, b: 34 });
+      const { ctx } = F;
+      drawField(F, S.vals, v => viridis((v - S.lo) / (S.hi - S.lo || 1)), S.n);
+      for (let i = 1; i < 12; i++) contour(F, S.vals, S.lo + i * (S.hi - S.lo) / 12, { color: "rgba(255,255,255,0.55)", width: 0.8 }, S.n);
+      clipPlot(F);
+      if (landMode === "2d") {
+        const g = gradFn()(P0), ga = -g[selKey], gb = -g[selKey2], gl = Math.hypot(ga, gb) || 1, len = 1.2;
+        arrow(F, P0[selKey], P0[selKey2], P0[selKey] + len * ga / gl, P0[selKey2] + len * gb / gl, "#fff", "−∇L (projected)");
+        dot(F, P0[selKey], P0[selKey2], { r: 5, stroke: "#fff", lw: 2 });
+        const offSlice = KEYS.some(k => k !== selKey && k !== selKey2 && Math.abs(cur[k] - P0[k]) > 1e-9);
+        dot(F, cur[selKey], cur[selKey2], offSlice ? { r: 6, stroke: "#bbb", lw: 2 } : { r: 6, fill: C("--p"), stroke: "#111" });
+        ctx.restore();
+        axes(F, name, name2, 5);
+        note(F, `${lossName}: ${f(S.lo, 2)} (dark) … ${f(S.hi, 2)} (yellow)`);
+        cap.innerHTML = `<b>2D slice</b> over <span class="m">${name}</span> and <span class="m">${name2}</span>, with the other 7 parameters at their original values.
+          The arrow is the negative gradient projected onto this plane: the direction of steepest descent <i>within</i> the slice.
+          ${offSlice ? "<b>The point has left this slice</b>, because a parameter that is not on these axes is nudged (hollow marker)." : ""}`;
+      } else {
+        const v = vecOf(cur), v0 = vecOf(P0), dv = v.map((x, i) => x - v0[i]);
+        const al = dotv(dv, S.d1), be = dotv(dv, S.d2);
+        const resid = Math.sqrt(Math.max(0, dotv(dv, dv) - al * al - be * be));
+        arrow(F, 0, 0, Math.min(2.9, ETA * S.gn), 0, "#fff", dataMode === "one" ? "one step, η = 1" : "η·∇ (mean loss)");
+        dot(F, 0, 0, { r: 5, stroke: "#fff", lw: 2 });
+        dot(F, al, be, resid > 1e-6 ? { r: 6, stroke: "#bbb", lw: 2 } : { r: 6, fill: C("--p"), stroke: "#111" });
+        ctx.restore();
+        axes(F, "α (along −∇L)", "β (random direction ⊥ ∇L)", 5);
+        note(F, `${lossName}: ${f(S.lo, 2)} (dark) … ${f(S.hi, 2)} (yellow);  |∇L| = ${f(S.gn, 3)}`);
+        cap.innerHTML = `<b>Slice along the gradient</b>: L(θ₀ + α·d₁ + β·d₂), where d₁ = −∇L/|∇L| is the steepest-descent direction in all 9 dimensions,
+          and d₂ is a fixed random direction orthogonal to it. A gradient-descent step moves straight along the α-axis.
+          Hold the gradient-step button to watch it${dataMode === "all" ? " (that button uses the gradient on x only, so its point leaves this slice)" : ""}.
+          A single-parameter nudge mostly leaves the plane (hollow marker = projection).`;
+      }
+    }
+  }
+
+  // ================= loss curve (−log ŷ) =================
+  function drawLossCurve(F_) {
+    const c = prep(document.getElementById("lcurve"));
+    if (!c) return;
+    const F = frame(c, { a0: 0, a1: 1, b0: 0, b1: 3 }, { l: 42, r: 8, t: 8, b: 30 });
+    const { ctx } = F;
+    clipPlot(F);
+    ctx.strokeStyle = "#ccc"; ctx.lineWidth = 1.2; ctx.setLineDash([4, 3]); ctx.beginPath();
+    for (let i = 0; i <= 100; i++) { const y = i / 100 * 0.995; const L = -Math.log(1 - y); i ? ctx.lineTo(F.X(y), F.Y(L)) : ctx.moveTo(F.X(y), F.Y(L)); }
+    ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = C("--ink"); ctx.lineWidth = 2; ctx.beginPath();
+    for (let i = 0; i <= 200; i++) { const y = 0.005 + i / 200 * 0.995; const L = -Math.log(y); i ? ctx.lineTo(F.X(y), F.Y(L)) : ctx.moveTo(F.X(y), F.Y(L)); }
+    ctx.stroke();
+    ctx.strokeStyle = "#bbb"; ctx.beginPath(); ctx.moveTo(F.X(0.5), F.pad.t); ctx.lineTo(F.X(0.5), F.pad.t + F.ph); ctx.stroke();
+    dot(F, F0.y, L0, { r: 4.5, stroke: "#777", lw: 1.5 });
+    dot(F, F_.y, -Math.log(F_.y), { r: 5.5, fill: C("--p"), stroke: "#111" });
+    ctx.restore();
+    axes(F, "ŷ", "L", 3);
+    ctx.save(); ctx.font = "11px system-ui, sans-serif"; ctx.fillStyle = "#333"; ctx.textAlign = "right";
+    ctx.fillText("−log ŷ  (t = 1)", F.X(1) - 4, F.Y(2.75)); ctx.fillStyle = "#aaa"; ctx.fillText("−log(1−ŷ)  (if t were 0)", F.X(1) - 4, F.Y(2.35));
+    ctx.restore();
+  }
+
+  // ================= render =================
+  const dlClass = v => Math.abs(v) < 5e-5 ? "none" : v < 0 ? "down" : "up";
+  function measCell(v, scale) {
+    if (v === undefined) return `<span class="none">—</span>`;
+    const w = Math.min(1, Math.abs(v) / scale) * 50, left = v < 0 ? 50 - w : 50;
+    return `<span class="cell"><span class="${dlClass(v)}">${fs(v)}</span>
+      <span class="mini"><span style="left:${left}%;width:${w}%;background:${v < 0 ? C("--down") : C("--up")}"></span>
+      <span style="left:50%;width:1px;background:#999"></span></span></span>`;
+  }
+
+  function render() {
+    const F = fwd(cur, X1, X2), L = bceZ(F.yin, T);
+    const moved = k => Math.abs(cur[k] - P0[k]) > 1e-9;
+    const isActive = k => active && (active.kind === "step" || active.key === k);
+
+    for (const k of KEYS) {
+      const hot = isActive(k) && moved(k), hov = hover === k;
+      labelEl[k].textContent = `${sub(k)} = ${f(cur[k], 2)}`;
+      labelEl[k].setAttribute("fill", hot ? C("--p") : (INFO[k][0] ? C("--ink") : "#555"));
+      labelEl[k].setAttribute("font-weight", hot || hov ? 700 : 400);
+      if (labelBg[k]) {
+        const bb = labelEl[k].getBBox();
+        labelBg[k].setAttribute("x", bb.x - 3); labelBg[k].setAttribute("y", bb.y - 1);
+        labelBg[k].setAttribute("width", bb.width + 6); labelBg[k].setAttribute("height", bb.height + 2);
+      }
+      if (edgeEl[k]) {
+        edgeEl[k].setAttribute("stroke", hot ? C("--p") : hov ? "#F5A54A" : C("--ink"));
+        edgeEl[k].setAttribute("stroke-width", hot ? 4 : hov ? 3.5 : 1 + Math.min(Math.abs(cur[k]), 3) * 0.6);
+        edgeEl[k].setAttribute("stroke-dasharray", cur[k] < 0 ? "7 5" : "none");
+      }
+    }
+    const NV = { h1: F.h1, h2: F.h2, y: F.y, L };
+    const NV0 = { h1: F0.h1, h2: F0.h2, y: F0.y, L: L0 };
+    for (const n of Object.keys(NV)) {
+      const v = NV[n], d = v - NV0[n];
+      nodeEl[n].val.textContent = f(v, 3);
+      if (n !== "L") nodeEl[n].tint.setAttribute("fill-opacity", (0.05 + 0.4 * v).toFixed(3));
+      const show = Math.abs(d) >= 5e-5;
+      nodeEl[n].dl.textContent = show ? "Δ " + fs(d) : "";
+      nodeEl[n].dl.setAttribute("fill", n === "L" ? (d < 0 ? C("--down") : C("--up")) : C("--p"));
+      nodeEl[n].circ.setAttribute("stroke-width", show ? 4.5 : 3);
+    }
+
+    // loss panel
+    document.getElementById("Lval").textContent = f(L, 4);
+    document.getElementById("L0val").textContent = f(L0, 4);
+    const dL = L - L0, dEl = document.getElementById("dLval");
+    dEl.textContent = Math.abs(dL) < 5e-5 ? "" : `ΔL = ${fs(dL)} ${dL < 0 ? "▼" : "▲"}`;
+    dEl.className = "dL " + dlClass(dL);
+    const ch = (v, v0, d = 4) => Math.abs(v - v0) >= 5e-5 ? `<span class="chg">${f(v, d)}</span>` : f(v, d);
+    document.getElementById("calc").innerHTML =
+      `<i>L</i> = −log <i>ŷ</i> = −log ${ch(F.y, F0.y)} = <b>${ch(L, L0)}</b><br>` +
+      `<span style="font-family:system-ui;font-size:0.92rem">ŷ ${F.y > 0.5 ? "&gt;" : "&lt;"} 0.5 → predicts class ${F.y > 0.5 ? 1 : 0}` +
+      ` ${F.y > 0.5 ? "✓" : "✗"} &nbsp;·&nbsp; output error δ = ŷ − t = ${ch(F.y - T, F0.y - T)}</span>`;
+    drawLossCurve(F);
+
+    // table
+    const vals = [];
+    for (const k of KEYS) if (meas[k]) vals.push(meas[k].minus ?? 0, meas[k].plus ?? 0);
+    if (document.body.classList.contains("showpred")) for (const k of KEYS) vals.push(G0[k] * eps);
+    const scale = Math.max(0.02, ...vals.map(Math.abs));
+    for (const k of KEYS) {
+      const r = rowEl[k];
+      r.val.textContent = f(cur[k], 2);
+      r.val.classList.toggle("moved", moved(k));
+      r.tr.classList.toggle("act", !!(active && active.kind === "param" && active.key === k));
+      r.tr.classList.toggle("hover", hover === k);
+      r.tr.classList.toggle("sel", selKey === k);
+      r.mm.innerHTML = measCell(meas[k]?.minus, scale);
+      r.mp.innerHTML = measCell(meas[k]?.plus, scale);
+      r.g.textContent = fs(G0[k]);
+      r.gd.innerHTML = measCell(G0[k] * eps, scale);
+    }
+    const FS = fwd(PSTEP, X1, X2);
+    document.getElementById("stepRes").innerHTML = stepMeasured
+      ? `loss ${f(L0, 3)} → ${f(bceZ(FS.yin, T), 3)}, prediction ŷ ${f(F0.y, 3)} → ${f(FS.y, 3)}`
+      : "press and hold to apply all 9 changes together";
+
+    // geometry
+    if (!document.getElementById("cardUnits").hidden) drawUnits();
+    if (!document.getElementById("cardPred").hidden) drawPred();
+    if (!document.getElementById("cardLand").hidden) drawLand();
+  }
+  new ResizeObserver(() => render()).observe(document.querySelector("main"));
+  render();
+})();
+</script>
+</body>
+</html>

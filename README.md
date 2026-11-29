@@ -7,6 +7,8 @@ Interactive visualizations for teaching machine learning concepts, developed at 
 Foundational mathematical concepts for machine learning and optimization:
 
 - [Convexity Explorer](https://loma-aimotion.github.io/ml_visualizations/convexity_interactive.html) - Interactive exploration of convexity of loss functions
+- [Univariate Chain Rule](https://loma-aimotion.github.io/ml_visualizations/chain_rule_univariate_interactive.html) - The chain rule for o = sin(x²) as two nodes in a chain: drag along any plot to move x and see how the local derivatives multiply
+- [Chain Rule Explorer](https://loma-aimotion.github.io/ml_visualizations/chain_rule_interactive.html) - The chain rule on a computational graph: values flow forward, gradients flow backward, and every node multiplies the incoming gradient by its own local derivative
 
 ## 📊 Probability Theory
 

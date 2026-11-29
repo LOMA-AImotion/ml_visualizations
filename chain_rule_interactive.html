@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chain Rule Explorer</title>
+<style>
+  :root {
+    --ink: #111;
+    --muted: #777;
+    --f: #2E9CC0;       /* f box (as on the slide) */
+    --g: #F08A00;       /* g box */
+    --val: #00A04A;     /* values: green */
+    --grad: #D32F2F;    /* gradients: red */
+    --nudge: #7B1FA2;   /* nudges: purple */
+    --in: #D9D9D9;
+    --hl: #FFF4E5;
+    --panel: #f6f6f6;
+    --math: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Times New Roman", serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #fff; color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 1250px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  h2 { font-size: 1.15rem; margin: 0 0 8px; }
+  .sub { color: var(--muted); margin: 0 0 8px; }
+  .m { font-family: var(--math); }
+  .m i { font-style: italic; }
+  svg text { font-family: var(--math); }
+  svg#graph { width: 100%; height: auto; display: block; }
+  .row { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 24px; margin-top: 10px; align-items: start; }
+  @media (max-width: 900px) { .row { grid-template-columns: 1fr; } }
+  .params {
+    display: grid; grid-template-columns: auto 1fr 4.5em; gap: 10px 12px; align-items: center;
+    background: var(--panel); border-radius: 10px; padding: 12px 16px;
+  }
+  .params .name { font-family: var(--math); font-size: 1.4rem; font-style: italic; }
+  .params input[type=number] { width: 100%; font: inherit; padding: 3px 6px; text-align: right; }
+  .params select { font: inherit; padding: 3px 6px; }
+  input[type=range] { width: 100%; }
+  .buttons { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .buttons.sep { border-top: 1px solid #e0e0e0; padding-top: 10px; }
+  button {
+    font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #bbb;
+    background: #fff; cursor: pointer;
+  }
+  button:hover { background: #eee; }
+  button.fwd { border-color: var(--val); background: #E8F6EE; font-weight: 600; }
+  button.bwd { border-color: var(--grad); background: #FDECEC; font-weight: 600; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  label.check { display: inline-flex; gap: 6px; align-items: center; }
+  .seg { display: inline-flex; border: 1px solid #bbb; border-radius: 6px; overflow: hidden; }
+  .seg label { padding: 5px 10px; cursor: pointer; font-family: var(--math); font-style: italic; }
+  .seg input { display: none; }
+  .seg label:has(input:checked) { background: #333; color: #fff; }
+  .hint { color: var(--muted); font-size: 0.88rem; margin: 6px 0 0; }
+
+  /* formulas */
+  .frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; margin: 0 2px; line-height: 1.15; }
+  .frac > span:first-child { border-bottom: 1.5px solid currentColor; padding: 0 3px; }
+  .frac > span:last-child { padding: 0 3px; }
+  .chain { font-family: var(--math); font-size: 1.35rem; }
+  .chain .line { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; white-space: nowrap; flex-wrap: wrap; }
+  .chain .line.hl { background: var(--hl); outline: 1px solid #f0c890; }
+  .chain .num { transition: opacity 0.3s; }
+  .chain .pending .num { opacity: 0.18; }
+  .cf { color: var(--f); } .cg { color: var(--g); } .cr { color: var(--grad); } .cv { color: var(--val); } .cn { color: var(--nudge); }
+  .rule { font-family: var(--math); font-size: 1.1rem; color: #444; margin: 8px 10px 0; }
+
+  /* nudge plots */
+  .plots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 8px; }
+  @media (max-width: 900px) { .plots { grid-template-columns: 1fr; } }
+  .plots svg { width: 100%; height: auto; display: block; }
+  .plots svg text { font-family: system-ui, sans-serif; }
+  .plots svg text.mt { font-family: var(--math); font-style: italic; }
+  .ptitle { font-weight: 600; margin: 0 0 2px; }
+  .ratio { font-family: var(--math); font-size: 1.15rem; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+  .identity { font-family: var(--math); font-size: 1.3rem; background: var(--panel); border-radius: 10px; padding: 10px 16px; margin-top: 14px;
+              display: flex; flex-direction: column; gap: 8px; }
+  .identity .iline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .identity .note { font-family: system-ui, sans-serif; font-size: 0.9rem; color: var(--muted); }
+  section { margin-top: 22px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>The chain rule on a computational graph</h1>
+  <p class="sub">Forward pass: <span class="cv">values</span> flow left to right. Backward pass: <span class="cr">gradients</span> flow right to left,
+    and every node multiplies the gradient it receives by its own local derivative.</p>
+
+  <svg id="graph" viewBox="0 0 1000 300" aria-label="Computational graph o = g(f(x, y))"></svg>
+
+  <div class="row">
+    <div class="params">
+      <span class="name">x</span>
+      <input id="rx" type="range" min="-3" max="3" step="0.1">
+      <input id="nx" type="number" step="0.1">
+      <span class="name">y</span>
+      <input id="ry" type="range" min="-3" max="3" step="0.1">
+      <input id="ny" type="number" step="0.1">
+      <span class="name">g</span>
+      <select id="gsel" style="grid-column: 2 / -1">
+        <option value="sq">g(h) = h²</option>
+        <option value="cube">g(h) = h³</option>
+        <option value="sin">g(h) = sin h</option>
+        <option value="exp">g(h) = eʰ</option>
+      </select>
+      <div class="buttons sep">
+        <button id="bFwd" class="fwd">▶ Forward pass</button>
+        <button id="bBwd" class="bwd" disabled>◀ Backward pass</button>
+        <button id="bAll">Show all</button>
+        <button id="bClear">Clear</button>
+      </div>
+      <div class="buttons">
+        <label class="check"><input id="cLoc" type="checkbox" checked> local derivatives at the nodes</label>
+        <label class="check"><input id="cNudgeG" type="checkbox" checked> <span>nudges on the graph</span></label>
+      </div>
+      <div class="buttons">
+        <button id="bReset">Reset (x = 3, y = 2, g = h²)</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="chain" id="chain"></div>
+      <div class="rule">gradient = <span class="cr">upstream gradient</span> × <span>local derivative</span></div>
+      <p class="hint">The backward pass starts with <span class="m"><i>∂o</i>/<i>∂o</i> = 1</span> at the output.
+        <span class="m"><i>∂o</i>/<i>∂h</i></span> is computed once and reused for both <span class="m"><i>x</i></span> and <span class="m"><i>y</i></span>:
+        this reuse is what makes reverse mode efficient.</p>
+    </div>
+  </div>
+
+  <section>
+    <h2>Why multiply? Nudge an input and follow the nudge</h2>
+    <div class="params" style="grid-template-columns: auto auto 1fr 5.5em auto">
+      <span>nudge</span>
+      <span class="seg">
+        <label><input type="radio" name="which" value="x" checked>x</label>
+        <label><input type="radio" name="which" value="y">y</label>
+      </span>
+      <input id="rd" type="range" min="-1" max="1" step="0.01">
+      <input id="nd" type="number" step="0.01" min="-1" max="1">
+      <button id="bWig">〜 Wiggle</button>
+    </div>
+    <div class="plots">
+      <div>
+        <p class="ptitle">Node <span class="cf">f</span>: <span class="m"><i>h</i></span> as a function of <span class="m"><i class="inName">x</i></span></p>
+        <svg id="pA" viewBox="0 0 300 230"></svg>
+        <div class="ratio" id="rA"></div>
+      </div>
+      <div>
+        <p class="ptitle">Node <span class="cg">g</span>: <span class="m"><i>o</i></span> as a function of <span class="m"><i>h</i></span></p>
+        <svg id="pB" viewBox="0 0 300 230"></svg>
+        <div class="ratio" id="rB"></div>
+      </div>
+      <div>
+        <p class="ptitle">Whole graph: <span class="m"><i>o</i></span> as a function of <span class="m"><i class="inName">x</i></span></p>
+        <svg id="pC" viewBox="0 0 300 230"></svg>
+        <div class="ratio" id="rC"></div>
+      </div>
+    </div>
+    <div class="identity" id="ident"></div>
+    <p class="hint">Purple: the nudge and how it grows (or shrinks) at every node. Dashed: the tangent, whose slope is the local derivative;
+      the grey dot is where the tangent predicts the nudged output. Make the nudge small and the finite ratios turn into derivatives.</p>
+  </section>
+</main>
+
+<script>
+(() => {
+  const G = {
+    sq:   { name: "h²",    f: h => h * h,     d: h => 2 * h,     dName: "2h" },
+    cube: { name: "h³",    f: h => h ** 3,    d: h => 3 * h * h, dName: "3h²" },
+    sin:  { name: "sin h", f: Math.sin,       d: Math.cos,       dName: "cos h" },
+    exp:  { name: "eʰ",    f: Math.exp,       d: Math.exp,       dName: "eʰ" },
+  };
+  const START = { x: 3, y: 2, g: "sq", d: 0.5 };
+  const st = {
+    x: START.x, y: START.y, g: START.g, d: START.d, which: "x",
+    show: {}, hlBox: null, hlLine: null, tokens: [], busy: false,
+    loc: true, nudgeOnGraph: true, wiggle: false, phase: 0,
+  };
+
+  const css = getComputedStyle(document.documentElement);
+  const col = v => css.getPropertyValue(v).trim();
+  const C = { f: col("--f"), g: col("--g"), val: col("--val"), grad: col("--grad"), nudge: col("--nudge"), in: col("--in"), muted: col("--muted") };
+
+  // numbers: at most 2 decimals, no trailing zeros
+  const fmt = v => {
+    if (!isFinite(v)) return "—";
+    if (Math.abs(v) >= 1000) return Math.round(v).toString();
+    const s = (+v.toFixed(2)).toString();
+    return s === "-0" ? "0" : s.replace("-", "−");
+  };
+  const fix = (v, p = 2) => !isFinite(v) ? "—" : (Math.abs(v) < 0.5 * 10 ** -p ? 0 : v).toFixed(p).replace("-", "−");
+  const sgn = (v, p = 2) => (v >= 0 ? "+" : "") + fix(v, p);
+  const frac = (a, b, cls = "") => `<span class="frac ${cls}"><span>${a}</span><span>${b}</span></span>`;
+  const d_ = (a, b, cls) => frac(`<i>∂${a}</i>`, `<i>∂${b}</i>`, cls);
+  const D_ = (a, b, cls) => frac(`Δ<i>${a}</i>`, `Δ<i>${b}</i>`, cls);
+
+  function calc() {
+    const g = G[st.g];
+    const h = st.x * st.y, o = g.f(h);
+    const dhdx = st.y, dhdy = st.x, dodh = g.d(h);
+    // nudged
+    const xn = st.which === "x" ? st.x + st.d : st.x;
+    const yn = st.which === "y" ? st.y + st.d : st.y;
+    const hn = xn * yn, on = g.f(hn);
+    return { g, h, o, dhdx, dhdy, dodh, gx: dodh * dhdx, gy: dodh * dhdy, dh: hn - h, do: on - o };
+  }
+
+  // ====================================================================== graph
+  const svg = document.getElementById("graph");
+  const P = {
+    x: [62, 70], y: [62, 240], box: 56,
+    f: { x0: 250, x1: 490, cy: 155 }, g: { x0: 630, x1: 850, cy: 155 }, end: 985,
+  };
+  const BH = 60;
+  const A = {   // arrows as [start, end]
+    x: [[P.x[0] + 28, P.x[1]], [P.f.x0, P.f.cy]],
+    y: [[P.y[0] + 28, P.y[1]], [P.f.x0, P.f.cy]],
+    h: [[P.f.x1, P.f.cy], [P.g.x0, P.g.cy]],
+    o: [[P.g.x1, P.g.cy], [P.end, P.g.cy]],
+  };
+  // point at fraction t of an arrow, moved `side` px to its left (= above for rightward arrows)
+  function along(a, t, side = 0) {
+    const [[sx, sy], [ex, ey]] = a, L = Math.hypot(ex - sx, ey - sy);
+    const ux = (ex - sx) / L, uy = (ey - sy) / L;
+    return [sx + t * (ex - sx) + side * uy, sy + t * (ey - sy) - side * ux];
+  }
+  const POS = {
+    vx: along(A.x, 0.3, 22), vy: along(A.y, 0.3, 22), vh: along(A.h, 0.5, 42), vo: along(A.o, 0.5, 42),
+    nx: along(A.x, 0.3, 46), ny: along(A.y, 0.3, 46), nh: along(A.h, 0.5, 66), no: along(A.o, 0.5, 66),
+    gx: along(A.x, 0.45, -24), gy: along(A.y, 0.45, -24), gh: along(A.h, 0.5, -28), go: along(A.o, 0.5, -28),
+    fc: [(P.f.x0 + P.f.x1) / 2, P.f.cy], gc: [(P.g.x0 + P.g.x1) / 2, P.g.cy],
+  };
+
+  function txt([x, y], s, { fill = "#111", size = 24, anchor = "middle", italic = false, weight = "normal" } = {}) {
+    return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" fill="${fill}" font-size="${size}" text-anchor="${anchor}"
+      dominant-baseline="middle" font-style="${italic ? "italic" : "normal"}" font-weight="${weight}">${s}</text>`;
+  }
+  function arrow([[sx, sy], [ex, ey]]) {
+    const L = Math.hypot(ex - sx, ey - sy), ux = (ex - sx) / L, uy = (ey - sy) / L, k = 13, w = 6;
+    const bx = ex - ux * k, by = ey - uy * k;
+    return `<line x1="${sx}" y1="${sy}" x2="${bx}" y2="${by}" stroke="#111" stroke-width="2.2"/>
+      <polygon points="${ex},${ey} ${bx - uy * w},${by + ux * w} ${bx + uy * w},${by - ux * w}" fill="#111"/>`;
+  }
+
+  function renderGraph() {
+    const c = calc(), sh = st.show;
+    let s = "";
+    for (const k of ["x", "y", "h", "o"]) s += arrow(A[k]);
+    // input boxes
+    for (const k of ["x", "y"]) {
+      const [cx, cy] = P[k];
+      s += `<rect x="${cx - 28}" y="${cy - 28}" width="56" height="56" fill="${C.in}" stroke="#111" stroke-width="1.5"/>`;
+      s += txt([cx, cy + 1], k, { size: 30, italic: true });
+    }
+    // operation boxes
+    const opBox = (b, color, label, key) => {
+      const hl = st.hlBox === key;
+      s += `<rect x="${b.x0}" y="${b.cy - BH / 2}" width="${b.x1 - b.x0}" height="${BH}" rx="2"
+        fill="${hl ? color + "22" : "#fff"}" stroke="${color}" stroke-width="${hl ? 5 : 3}"/>`;
+      s += txt([(b.x0 + b.x1) / 2, b.cy + 1], label, { size: 27 });
+    };
+    opBox(P.f, C.f, `<tspan font-style="italic">f</tspan>(<tspan font-style="italic">x</tspan>, <tspan font-style="italic">y</tspan>) = <tspan font-style="italic">x y</tspan>`, "f");
+    opBox(P.g, C.g, `<tspan font-style="italic">g</tspan>(<tspan font-style="italic">h</tspan>) = ${c.g.name.replace("h", '<tspan font-style="italic">h</tspan>')}`, "g");
+    s += txt(along(A.h, 0.5, 18), "h", { fill: C.f, size: 22, italic: true });
+    s += txt(along(A.o, 0.5, 18), "o", { fill: C.g, size: 22, italic: true });
+
+    // local derivatives
+    if (st.loc) {
+      const fc = POS.fc[0], gc = POS.gc[0], y0 = P.f.cy + BH / 2 + 26;
+      s += txt([fc, y0], `∂h/∂x = y = ${fmt(c.dhdx)}`, { fill: C.f, size: 20, italic: true });
+      s += txt([fc, y0 + 28], `∂h/∂y = x = ${fmt(c.dhdy)}`, { fill: C.f, size: 20, italic: true });
+      s += txt([gc, y0], `∂o/∂h = ${c.g.dName} = ${fmt(c.dodh)}`, { fill: C.g, size: 20, italic: true });
+    }
+
+    // values, nudges, gradients
+    const V = { vx: st.x, vy: st.y, vh: c.h, vo: c.o };
+    for (const k in V) if (sh[k]) s += txt(POS[k], fmt(V[k]), { fill: C.val, size: 25 });
+    if (st.nudgeOnGraph && sh.vo && st.d !== 0) {
+      const N = { nx: st.which === "x" ? st.d : 0, ny: st.which === "y" ? st.d : 0, nh: c.dh, no: c.do };
+      for (const k in N) if (N[k] !== 0) s += txt(POS[k], sgn(N[k]), { fill: C.nudge, size: 18 });
+    }
+    const Gv = { gx: c.gx, gy: c.gy, gh: c.dodh, go: 1 };
+    for (const k in Gv) if (sh[k]) s += txt(POS[k], fmt(Gv[k]), { fill: C.grad, size: 25, weight: 600 });
+
+    for (const t of st.tokens) s += `<circle cx="${t.p[0]}" cy="${t.p[1]}" r="8" fill="${t.c}" stroke="#fff" stroke-width="2"/>`;
+    svg.innerHTML = s;
+  }
+
+  // ====================================================================== chain-rule lines
+  function renderChain() {
+    const c = calc(), done = !!st.show.gy, doneH = !!st.show.gh;
+    const line = (key, lhs, up, upV, loc, locCls, locV, res, ok) =>
+      `<div class="line ${st.hlLine === key ? "hl" : ""} ${ok ? "" : "pending"}">
+        ${lhs} = ${up} · ${loc}
+        <span class="num">= <span class="cr">${fmt(upV)}</span> · <span class="${locCls}">${fmt(locV)}</span> = <b class="cr">${fmt(res)}</b></span>
+      </div>`;
+    document.getElementById("chain").innerHTML =
+      line("h", d_("o", "h"), d_("o", "o", "cr"), 1, d_("o", "h", "cg"), "cg", c.dodh, c.dodh, doneH) +
+      line("x", d_("o", "x"), d_("o", "h", "cr"), c.dodh, d_("h", "x", "cf"), "cf", c.dhdx, c.gx, done) +
+      line("y", d_("o", "y"), d_("o", "h", "cr"), c.dodh, d_("h", "y", "cf"), "cf", c.dhdy, c.gy, done);
+  }
+
+  // ====================================================================== animation
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const ease = t => t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+  function tween(ms, fn) {
+    return new Promise(res => {
+      const t0 = performance.now();
+      const step = now => {
+        const t = Math.min(1, (now - t0) / ms);
+        fn(ease(t)); render();
+        t < 1 ? requestAnimationFrame(step) : res();
+      };
+      requestAnimationFrame(step);
+    });
+  }
+  // move tokens along polylines (one per token)
+  async function travel(paths, color, ms = 800) {
+    const lens = paths.map(p => p.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]), 0));
+    st.tokens = paths.map(p => ({ p: p[0], c: color }));
+    await tween(ms, t => {
+      st.tokens = paths.map((p, j) => {
+        let d = t * lens[j];
+        for (let i = 1; i < p.length; i++) {
+          const L = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+          if (d <= L || i === p.length - 1) {
+            const u = L ? Math.min(1, d / L) : 1;
+            return { p: [p[i - 1][0] + u * (p[i][0] - p[i - 1][0]), p[i - 1][1] + u * (p[i][1] - p[i - 1][1])], c: color };
+          }
+          d -= L;
+        }
+      });
+    });
+    st.tokens = [];
+  }
+  async function flash(box) { st.hlBox = box; render(); await sleep(350); st.hlBox = null; render(); }
+
+  async function forward() {
+    st.busy = true; st.show = {}; render();
+    st.show.vx = st.show.vy = true; render(); await sleep(400);
+    await travel([[POS.vx, along(A.x, 1)], [POS.vy, along(A.y, 1)]], C.val);
+    await flash("f");
+    st.show.vh = true; render(); await sleep(300);
+    await travel([[POS.vh, A.h[1]]], C.val, 600);
+    await flash("g");
+    st.show.vo = true; st.busy = false; render();
+  }
+  async function backward() {
+    st.busy = true;
+    for (const k of ["gx", "gy", "gh", "go"]) st.show[k] = false;
+    st.hlLine = "h"; st.show.go = true; render(); await sleep(500);
+    await travel([[POS.go, POS.gc, POS.gh]], C.grad, 1000);
+    st.show.gh = true; render(); await sleep(700);
+    st.hlLine = "x"; render();
+    await travel([[POS.gh, POS.fc, POS.gx], [POS.gh, POS.fc, POS.gy]], C.grad, 1100);
+    st.show.gx = st.show.gy = true; render(); await sleep(300);
+    st.hlLine = "y"; render(); await sleep(600);
+    st.hlLine = null; st.busy = false; render();
+  }
+
+  // ====================================================================== nudge plots
+  function niceStep(span, n) {
+    const raw = span / n, p = 10 ** Math.floor(Math.log10(raw)), m = raw / p;
+    return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p;
+  }
+  function plot(id, o) {
+    const W = 300, H = 230, L = 46, R = 14, T = 26, B = 36;
+    const xa = o.x0 - o.halfW, xb = o.x0 + o.halfW;
+    const xs = Array.from({ length: 121 }, (_, i) => xa + (xb - xa) * i / 120);
+    const ys = xs.map(o.f);
+    let ya = Math.min(...ys), yb = Math.max(...ys);
+    if (yb - ya < 1e-6) { ya -= 1; yb += 1; }
+    const pad = 0.08 * (yb - ya); ya -= pad; yb += pad;
+    const sx = x => L + (x - xa) / (xb - xa) * (W - L - R);
+    const sy = y => T + (yb - y) / (yb - ya) * (H - T - B);
+    let s = `<defs><clipPath id="clip${id}"><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/></clipPath></defs>`;
+    // ticks and frame
+    for (const [a, b, isX] of [[xa, xb, true], [ya, yb, false]]) {
+      const step = niceStep(b - a, 4);
+      for (let v = Math.ceil(a / step) * step; v <= b + 1e-9; v += step) {
+        const vv = Math.abs(v) < step * 1e-6 ? 0 : v;
+        const lab = Math.abs(vv) >= 1000 ? vv.toExponential(0) : (+vv.toFixed(4)).toString().replace("-", "−");
+        if (isX) s += `<line x1="${sx(vv)}" y1="${T}" x2="${sx(vv)}" y2="${H - B}" stroke="#eee"/>
+          <text x="${sx(vv)}" y="${H - B + 15}" font-size="12" text-anchor="middle" fill="${C.muted}">${lab}</text>`;
+        else s += `<line x1="${L}" y1="${sy(vv)}" x2="${W - R}" y2="${sy(vv)}" stroke="#eee"/>
+          <text x="${L - 5}" y="${sy(vv) + 4}" font-size="12" text-anchor="end" fill="${C.muted}">${lab}</text>`;
+      }
+    }
+    s += `<rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="none" stroke="#999"/>`;
+    s += `<text class="mt" x="${W - R}" y="${H - 6}" font-size="16" text-anchor="end" fill="${o.xCol}">${o.xName}</text>`;
+    s += `<text class="mt" x="${L - 20}" y="${T - 9}" font-size="16" fill="${o.yCol}">${o.yName}</text>`;
+    s += `<g clip-path="url(#clip${id})">`;
+    s += `<polyline fill="none" stroke="${o.curveCol}" stroke-width="2.5" points="${xs.map((x, i) => `${sx(x).toFixed(1)},${sy(ys[i]).toFixed(1)}`).join(" ")}"/>`;
+    const f0 = o.f(o.x0), tan = x => f0 + o.df * (x - o.x0);
+    s += `<line x1="${sx(xa)}" y1="${sy(tan(xa))}" x2="${sx(xb)}" y2="${sy(tan(xb))}" stroke="#444" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+    if (o.d !== 0) {
+      const x1 = o.x0 + o.d, f1 = o.f(x1);
+      s += `<line x1="${sx(o.x0)}" y1="${sy(f0)}" x2="${sx(x1)}" y2="${sy(f0)}" stroke="${C.nudge}" stroke-width="3"/>`;
+      s += `<line x1="${sx(x1)}" y1="${sy(f0)}" x2="${sx(x1)}" y2="${sy(f1)}" stroke="${C.nudge}" stroke-width="3"/>`;
+      s += `<circle cx="${sx(x1)}" cy="${sy(tan(x1))}" r="4" fill="#999"/>`;
+      s += `<circle cx="${sx(x1)}" cy="${sy(f1)}" r="5" fill="${C.nudge}"/>`;
+      const below = sy(f0) + (f1 >= f0 ? 16 : -8);
+      s += `<text class="mt" x="${(sx(o.x0) + sx(x1)) / 2}" y="${below}" font-size="15" text-anchor="middle" fill="${C.nudge}">Δ${o.xName}</text>`;
+      s += `<text class="mt" x="${sx(x1) + (o.d > 0 ? 6 : -6)}" y="${(sy(f0) + sy(f1)) / 2 + 5}" font-size="15"
+        text-anchor="${o.d > 0 ? "start" : "end"}" fill="${C.nudge}">Δ${o.yName}</text>`;
+    }
+    s += `<circle cx="${sx(o.x0)}" cy="${sy(f0)}" r="5.5" fill="#111"/>`;
+    s += `</g>`;
+    document.getElementById(id).innerHTML = s;
+  }
+
+  function renderNudge() {
+    const c = calc(), w = st.which, other = w === "x" ? "y" : "x";
+    const x0 = st[w], slopeH = st[other];               // h = x0 * other
+    const d = st.d, dh = c.dh, dO = c.do;
+    const hMax = Math.abs(slopeH) * 1 + 0.3;             // largest possible |Δh| (|nudge| ≤ 1): keeps windows steady while wiggling
+    plot("pA", { f: v => v * slopeH, df: slopeH, x0, d, halfW: 1.4, xName: w, yName: "h", xCol: "#111", yCol: C.f, curveCol: C.f });
+    plot("pB", { f: c.g.f, df: c.dodh, x0: c.h, d: dh, halfW: Math.max(1.4, 1.2 * hMax), xName: "h", yName: "o", xCol: C.f, yCol: C.g, curveCol: C.g });
+    plot("pC", { f: v => c.g.f(v * slopeH), df: c.dodh * slopeH, x0, d, halfW: 1.4, xName: w, yName: "o", xCol: "#111", yCol: C.g, curveCol: "#555" });
+    document.querySelectorAll(".inName").forEach(e => e.textContent = w);
+
+    const ratio = (num, den) => den === 0 ? NaN : num / den;
+    const rA = ratio(dh, d), rB = ratio(dO, dh), rC = ratio(dO, d);
+    const dLoc = d_("h", w, "cf");
+    document.getElementById("rA").innerHTML =
+      `<span>${D_("h", w, "cn")} = <span class="cn">${fix(rA)}</span></span><span>→</span><span>${dLoc} = <i>${other}</i> = <span class="cf">${fmt(slopeH)}</span></span>`;
+    document.getElementById("rB").innerHTML =
+      `<span>${D_("o", "h", "cn")} = <span class="cn">${fix(rB)}</span></span><span>→</span><span>${d_("o", "h", "cg")} = ${c.g.dName} = <span class="cg">${fmt(c.dodh)}</span></span>`;
+    document.getElementById("rC").innerHTML =
+      `<span>${D_("o", w, "cn")} = <span class="cn">${fix(rC)}</span></span><span>→</span><span>${d_("o", w)} = <b>${fmt(c.dodh * slopeH)}</b></span>`;
+    document.getElementById("ident").innerHTML =
+      `<div class="iline">${D_("o", w)} = ${D_("o", "h")} · ${D_("h", w)}
+         <span style="margin:0 6px">:</span>
+         <span class="cn">${fix(rC)}</span> = <span class="cn">${fix(rB)}</span> · <span class="cn">${fix(rA)}</span>
+         <span class="note">exact for every nudge: the Δ<i>h</i> cancels</span></div>
+       <div class="iline">${d_("o", w)} = ${d_("o", "h", "cg")} · ${d_("h", w, "cf")}
+         <span style="margin:0 6px">:</span>
+         <b>${fmt(c.dodh * slopeH)}</b> = <span class="cg">${fmt(c.dodh)}</span> · <span class="cf">${fmt(slopeH)}</span>
+         <span class="note">the limit Δ<i>${w}</i> → 0: the chain rule</span></div>`;
+  }
+
+  function render() { renderGraph(); renderChain(); renderNudge(); syncButtons(); }
+
+  // ====================================================================== controls
+  const $ = id => document.getElementById(id);
+  function syncButtons() {
+    $("bFwd").disabled = st.busy;
+    $("bBwd").disabled = st.busy || !st.show.vo;
+    $("bAll").disabled = $("bClear").disabled = st.busy;
+  }
+  function bindPair(r, n, key, after) {
+    const set = v => { v = Math.max(+r.min, Math.min(+r.max, v)); if (!isFinite(v)) return; st[key] = v; r.value = v; n.value = v; after && after(); render(); };
+    r.addEventListener("input", () => set(+r.value));
+    n.addEventListener("change", () => set(+n.value));
+    return set;
+  }
+  const setX = bindPair($("rx"), $("nx"), "x");
+  const setY = bindPair($("ry"), $("ny"), "y");
+  const setD = bindPair($("rd"), $("nd"), "d", () => { st.wiggle = false; $("bWig").textContent = "〜 Wiggle"; });
+  $("gsel").addEventListener("change", e => { st.g = e.target.value; render(); });
+  $("bFwd").addEventListener("click", () => forward());
+  $("bBwd").addEventListener("click", () => backward());
+  $("bAll").addEventListener("click", () => {
+    for (const k of ["vx", "vy", "vh", "vo", "gx", "gy", "gh", "go"]) st.show[k] = true;
+    render();
+  });
+  $("bClear").addEventListener("click", () => { st.show = {}; render(); });
+  $("cLoc").addEventListener("change", e => { st.loc = e.target.checked; render(); });
+  $("cNudgeG").addEventListener("change", e => { st.nudgeOnGraph = e.target.checked; render(); });
+  document.querySelectorAll("input[name=which]").forEach(r => r.addEventListener("change", e => { st.which = e.target.value; render(); }));
+  $("bReset").addEventListener("click", () => {
+    st.g = START.g; $("gsel").value = START.g;
+    setX(START.x); setY(START.y);
+  });
+
+  // wiggle: the nudge swings back and forth, everything downstream follows
+  let amp = 0, last = 0;
+  function wiggleLoop(now) {
+    if (!st.wiggle) return;
+    st.phase += (now - last) / 1000 * 2.4; last = now;
+    st.d = +(amp * Math.sin(st.phase)).toFixed(3);
+    $("rd").value = st.d; $("nd").value = st.d.toFixed(2);
+    render();
+    requestAnimationFrame(wiggleLoop);
+  }
+  $("bWig").addEventListener("click", () => {
+    st.wiggle = !st.wiggle;
+    $("bWig").textContent = st.wiggle ? "■ Stop" : "〜 Wiggle";
+    if (st.wiggle) {
+      amp = Math.abs(st.d) > 0.05 ? Math.abs(st.d) : 0.5;
+      st.phase = 0; last = performance.now();
+      if (!st.show.vo) for (const k of ["vx", "vy", "vh", "vo"]) st.show[k] = true;
+      requestAnimationFrame(wiggleLoop);
+    }
+  });
+
+  $("rx").value = $("nx").value = st.x;
+  $("ry").value = $("ny").value = st.y;
+  $("rd").value = $("nd").value = st.d;
+  if (location.hash === "#all") for (const k of ["vx", "vy", "vh", "vo", "gx", "gy", "gh", "go"]) st.show[k] = true;
+  render();
+})();
+</script>
+</body>
+</html>
