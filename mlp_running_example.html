@@ -477,8 +477,11 @@
   }
 
   // ======================= TAB 1: 3D unit view =======================
-  let proj3 = null;
+  let proj3 = null, floor3 = 0;
   function render3d() {
+    // hidden units: the floor is the z = 0 level, so the z-plane crosses it at the unit's boundary.
+    // output ŷ: the data sit on the bottom of the box and the surfaces hover above them.
+    const FH = floor3 = state.neuron === 2 ? -XR : 0;
     const cv = prep($("c3d")); if (!cv) return;
     const { ctx, W, H } = cv;
     const proj = proj3 = makeProj(state.view3, W, H);
@@ -504,14 +507,14 @@
     const onFill = n < 2 ? rgba(nc, 0.16) : "rgba(229,57,53,0.11)", offFill = n < 2 ? "rgba(0,0,0,0.025)" : "rgba(30,136,229,0.11)";
     for (let i = 0; i < NF; i++) for (let j = 0; j < NF; j++) {
       const x = -XR + i * cf, y = -XR + j * cf, sq = [[x, y], [x + cf, y], [x + cf, y + cf], [x, y + cf]];
-      if (state.regions) { addPoly(clipPoly(sq, fz), () => 0, onFill); addPoly(clipPoly(sq, (a, b) => -fz(a, b)), () => 0, offFill); }
-      else addPoly(sq, () => 0, "rgba(0,0,0,0.03)");
+      if (state.regions) { addPoly(clipPoly(sq, fz), () => FH, onFill); addPoly(clipPoly(sq, (a, b) => -fz(a, b)), () => FH, offFill); }
+      else addPoly(sq, () => FH, "rgba(0,0,0,0.03)");
     }
     const NG = 12, cg = 2 * XR / NG;
     for (let k = -XR; k <= XR; k++) for (let i = 0; i < NG; i++) {
       const t = -XR + i * cg;
-      addLine([k, t], [k, t + cg], 0, 0, "#cfcfcf", 1, null, -0.01);
-      addLine([t, k], [t + cg, k], 0, 0, "#cfcfcf", 1, null, -0.01);
+      addLine([k, t], [k, t + cg], FH, FH, "#cfcfcf", 1, null, -0.01);
+      addLine([t, k], [t + cg, k], FH, FH, "#cfcfcf", 1, null, -0.01);
     }
     const addFloorSeg = (seg, color, width, pieces = 10) => {
       if (!seg) return;
@@ -519,13 +522,13 @@
         const a = i / pieces, b = (i + 1) / pieces;
         const A = [seg[0][0] + a * (seg[1][0] - seg[0][0]), seg[0][1] + a * (seg[1][1] - seg[0][1])];
         const B = [seg[0][0] + b * (seg[1][0] - seg[0][0]), seg[0][1] + b * (seg[1][1] - seg[0][1])];
-        addLine(A, B, 0, 0, color, width, null, -0.02);
+        addLine(A, B, FH, FH, color, width, null, -0.02);
       }
     };
     if (n < 2) addFloorSeg(hiddenLine(n), C.ink, 2.5);
     else {
       addFloorSeg(hiddenLine(0), rgba(C.h1, 0.8), 1.5); addFloorSeg(hiddenLine(1), rgba(C.h2, 0.8), 1.5);
-      for (const s of contour(fz, -XR, XR, 48)) addLine(s[0], s[1], 0, 0, C.ink, 2.5, null, -0.03);
+      for (const s of contour(fz, -XR, XR, 48)) addLine(s[0], s[1], FH, FH, C.ink, 2.5, null, -0.03);
     }
     if (state.plane) {
       const NZ = n < 2 ? 12 : 20, cz = 2 * XR / NZ;
@@ -556,22 +559,25 @@
       }
     }
     DATA.forEach(([x, y, c], i) => {
-      const p = proj(x, y, 0);
+      const p = proj(x, y, FH);
       prims.push({ t: "dot", p, r: i < 2 ? 6.5 : 5, fill: c ? C.c1 : C.c0, stroke: i < 2 ? C.ink : "#fff", d: p.d - 0.05 });
     });
     const [qx, qy] = DATA[state.pt], zq = fz(qx, qy), pq = sigmoid(zq);
     const hz = hZ(Math.max(-ZMAX, Math.min(ZMAX, zq))), K = 8;
+    const stem = (h0, h1, color, width, dash, bias) => {
+      for (let i = 0; i < K; i++) addLine([qx, qy], [qx, qy], h0 + (h1 - h0) * i / K, h0 + (h1 - h0) * (i + 1) / K, color, width, dash, bias);
+    };
     if (state.plane) {
-      for (let i = 0; i < K; i++) addLine([qx, qy], [qx, qy], hz * i / K, hz * (i + 1) / K, C.z, 2.5, [5, 4], 0.05);
+      stem(FH, hz, C.z, 2.5, [5, 4], 0.05);
       if (Math.abs(zq) <= ZMAX) { const pz = proj(qx, qy, hz); prims.push({ t: "dot", p: pz, r: 6.5, fill: C.z, stroke: "#fff", d: pz.d - 0.1 }); }
     }
     if (state.sig) {
       const hp = hP(pq);
-      for (let i = 0; i < K; i++) addLine([qx, qy], [qx, qy], hp * i / K, hp * (i + 1) / K, nc, 2, [2, 4], 0.04);
+      stem(FH, hp, nc, 2, [2, 4], 0.04);
       const pp = proj(qx, qy, hp);
       prims.push({ t: "dot", p: pp, r: 6.5, fill: nc, stroke: "#fff", d: pp.d - 0.1 });
     }
-    const pf = proj(qx, qy, 0);
+    const pf = proj(qx, qy, FH);
     prims.push({ t: "ring", p: pf, r: 9, stroke: C.ink, d: pf.d - 0.1 });
     paint(ctx, prims);
 
@@ -597,7 +603,7 @@
       label(ctx, ["h₁ = σ(z₁)", "h₂ = σ(z₂)", "ŷ = σ(z)"][n], rt.sx + 4, rt.sy - 16, nc, "center", 17, true);
     }
     const front = cs.slice().sort((A, B) => B.p.sy - A.p.sy)[0].c;
-    const mx = proj(0, front[1], 0), my = proj(front[0], 0, 0), o = proj(0, 0, 0);
+    const mx = proj(0, front[1], FH), my = proj(front[0], 0, FH), o = proj(0, 0, FH);
     const off = p => [p.sx + (p.sx - o.sx) * 0.12, p.sy + (p.sy - o.sy) * 0.12 + 10];
     label(ctx, "x₁", ...off(mx), C.ink, "center", 17, true);
     label(ctx, "x₂", ...off(my), C.ink, "center", 17, true);
@@ -625,7 +631,7 @@
   bindRotate($("c3d"), "view3", (sx, sy) => {
     if (!proj3) return;
     let best = -1, bd = 14 * 14;
-    DATA.forEach(([x, y], i) => { const p = proj3(x, y, 0), d = (p.sx - sx) ** 2 + (p.sy - sy) ** 2; if (d < bd) { bd = d; best = i; } });
+    DATA.forEach(([x, y], i) => { const p = proj3(x, y, floor3), d = (p.sx - sx) ** 2 + (p.sy - sy) ** 2; if (d < bd) { bd = d; best = i; } });
     if (best >= 0) { state.pt = best; render(); }
   });
 
